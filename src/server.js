@@ -10,7 +10,7 @@ else {
   console.log('No DATABASE_URL set: using an in-memory database (resets on restart).');
 }
 await pool.query(schemaSql);
-await seed(pool);
+await seed(pool, 104);
 const app = await build({ pool, uploadDir: process.env.UPLOAD_DIR ?? './uploads', logger: true,
   secret: process.env.COOKIE_SECRET, googleClientId: process.env.GOOGLE_CLIENT_ID });
 setInterval(() => app.escalate().then(ids => ids.length && app.log.warn({ ids }, 'escalated')), 15 * 60 * 1000);

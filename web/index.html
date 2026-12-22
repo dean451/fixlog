@@ -1,78 +1,444 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fixlog</title>
 <style>
-body{font:16px system-ui;max-width:640px;margin:0 auto;padding:12px;color:#1a2233}
-button,input,select,textarea{font:inherit;padding:8px;margin:2px 0}button{cursor:pointer}
-.card{border:1px solid #d5d9e0;border-radius:8px;padding:12px;margin:10px 0}
-.bar{height:14px;background:#e5e8ee;border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:#c0392b}.bar.ok i{background:#2e8b57}
-nav button{margin-right:6px}.muted{color:#667}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-</style></head><body><h2>Fixlog</h2><div id="app"></div>
+:root{--ink:#14293d;--soft:#55677a;--line:#d3dce4;--paper:#fff;--ground:#eef3f6;--act:#b93a0b;--ok:#1f7a4d;--okbg:#dff1e7;--bad:#a3231b;--badbg:#fbe6e3}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:17px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+h1,h2,h3,p{margin:0}h1{font-size:1.75rem;line-height:1.15;letter-spacing:-.02em;text-wrap:balance}h2{font-size:1.15rem}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #8b9baa;border-radius:8px;background:#fff}
+input[type=file]{border-style:dashed;padding:14px 12px}
+button,.btn{display:inline-block;min-height:44px;padding:9px 16px;border:1px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);font-weight:600;text-decoration:none;cursor:pointer}
+.main{background:var(--act);border-color:var(--act);color:#fff}.quiet{border-color:transparent;background:none;padding-inline:8px;text-decoration:underline;font-weight:400}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #2b7bd1;outline-offset:2px}
+header{background:var(--ink);color:#fff}
+.bar{max-width:760px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:20px}
+.logo{font-weight:800;font-size:1.2rem;color:#fff;text-decoration:none}
+.who{margin-left:auto;display:flex;align-items:center;font-size:.9rem;min-width:0}.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who button{color:#fff}
+main{max-width:760px;margin:auto;padding:22px 16px 120px;display:grid;gap:18px}main>*{min-width:0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px}
+a.card{color:inherit;text-decoration:none}a.card:hover{border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.between{justify-content:space-between}
+.soft{color:var(--soft);font-size:.92rem}.big{font-size:1.9rem;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.tag{padding:2px 9px;border-radius:5px;background:var(--ground);font-size:.85rem;font-weight:600}.tag.ok{background:var(--okbg);color:#155c39}.tag.bad{background:var(--badbg);color:var(--bad)}
+.tag.new{background:#dcebfa;color:#174a80}
+.thread{list-style:none;margin:0;padding:0;display:grid;gap:12px}.thread>li{display:grid;gap:4px;justify-items:start}.thread .mine{justify-items:end}
+.say{max-width:88%;padding:10px 13px;border-radius:12px;background:var(--ground);white-space:pre-wrap;overflow-wrap:anywhere}.mine .say{background:#dcebfa}.note .say{background:#fff4cf;border:1px dashed #a98414}
+.thread .event{justify-items:center;text-align:center}.pic{display:block;max-width:min(88%,320px)}.pic img,.pic video{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:12px;background:var(--ground)}
+.check{display:flex;gap:8px;align-items:center}.check input{width:20px;height:20px}
+.f{display:grid;gap:5px;font-weight:600}.f input,.f select,.f textarea{font-weight:400}.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+form{display:grid;gap:16px}fieldset{border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;margin:0;min-width:0}
+/* request progress, like tracking a parcel */
+.track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);font-size:.8rem;color:var(--soft)}
+.track li{position:relative;padding-top:22px}.track li::before{content:"";position:absolute;top:7px;left:0;right:0;height:4px;background:var(--line)}
+.track li::after{content:"";position:absolute;top:1px;left:0;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--line)}
+.track .on::after{background:var(--ok);border-color:var(--ok)}.track .past::before{background:var(--ok)}.track .now{color:var(--ink);font-weight:700}.track li:last-child::before{display:none}
+.desk{position:sticky;top:0;z-index:2;background:var(--ground);padding:10px 0;display:grid;gap:8px}
+.units{display:grid;gap:8px}.units a{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:52px;padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none}.units a:hover{border-color:var(--ink)}
+.pick{display:flex;gap:8px}.pick label{flex:1;display:flex;gap:7px;align-items:center;justify-content:center;min-height:46px;border:1px solid #8b9baa;border-radius:8px;cursor:pointer}.pick label:has(:checked){border-color:var(--ink);background:#dcebfa;font-weight:650}.pick input{width:18px;height:18px}
+/* quorum: one square per lot */
+.lots{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:5px}
+.lots i{aspect-ratio:1;border-radius:4px;border:2px dashed #9fb0be}.lots .extra{border:2px solid var(--line)}.lots .in{background:var(--ok);border:0}
+.meter{height:18px;border-radius:9px;background:var(--line);position:relative;overflow:hidden}.meter i{position:absolute;inset:0 auto 0 0;background:var(--ok)}.meter b{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+nav{display:flex;gap:4px}nav a{padding:10px 12px;border-radius:7px;color:#fff;text-decoration:none}nav a[aria-current]{background:#ffffff26;font-weight:650}nav a.add{background:var(--act);font-weight:650}
+dialog{border:0;border-radius:14px;padding:20px;width:min(420px,calc(100vw - 32px));color:var(--ink)}dialog::backdrop{background:#0b1a2899}
+#toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:480px;margin:auto;padding:12px 16px;border-radius:10px;background:var(--ink);color:#fff;z-index:5}#toast.bad{background:var(--bad)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:3px 0 0;flex:none}
+.paper{font-family:Georgia,serif;line-height:1.55;gap:16px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
+@media print{header,nav,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0}}
+@media(max-width:640px){
+ nav{position:fixed;inset:auto 0 0 0;z-index:4;background:var(--ink);padding:8px 8px calc(8px + env(safe-area-inset-bottom));justify-content:space-between}
+ nav a{flex:1;text-align:center;padding:12px 2px;font-size:.9rem}}
+</style></head><body>
+<div id="app"></div><div id="toast" role="alert" hidden></div>
+<dialog id="dlg"><form id="dform"></form></dialog>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
-const $=document.getElementById('app'), ORG='hoa1';
+const ORG='hoa1', el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{status:r.status});return j};
-const fail=e=>alert(e.message);
-let tab='requests',meetingId=null;
+async function send(m,u,opts={}){const r=await fetch(u,{method:m,...opts});const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.message||j.error||r.statusText),{status:r.status});return j}
+const api=(m,u,b)=>send(m,u,b?{headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});
+const newId=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const MAX_MB=200;
+// Runs fn up to three times. Only a lost connection or a server fault is worth another try. The server ignores repeats.
+async function retry(fn){for(let n=1;;n++)try{return await fn()}catch(e){if(n===3||(e.status&&e.status<500))throw e;await pause(n*1500)}}
+// Fingerprint of the file on this device, to compare with what the server stored. Browsers only allow it on https or
+// localhost, and very large videos would use too much memory, so otherwise only the size is compared.
+async function fingerprint(file){if(!window.crypto?.subtle||file.size>60e6)return null;
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function uploadOne(id,file,internal){
+  if(file.size>MAX_MB*1024*1024)throw new Error(`larger than ${MAX_MB} MB`);
+  const local=await fingerprint(file).catch(()=>null);
+  await retry(async()=>{const fd=new FormData();fd.append('file',file);
+    const got=(await send('POST',`/tickets/${id}/attachments${internal?'?internal=1':''}`,{body:fd})).receipt.received[0];
+    if(got.size!==file.size||(local&&got.sha256!==local))throw new Error('the server received a different file')})}
+// Files that did not arrive stay here, per request, so they can be sent again without picking them a second time.
+const unsent=new Map();let uploading=0;
+addEventListener('beforeunload',e=>{if(uploading||unsent.size)e.preventDefault()});
+async function upload(id,files,internal,progress){const failed=[];uploading++;
+  try{for(const [i,file] of files.entries()){progress?.(`Sending file ${i+1} of ${files.length}`);
+    try{await uploadOne(id,file,internal)}catch(e){failed.push({file,internal,why:e.status===undefined&&e instanceof TypeError?'no connection':e.message})}}
+  }finally{uploading--}
+  if(failed.length)unsent.set(id,[...(unsent.get(id)??[]),...failed]);
+  return failed.length}
+let toastTimer;
+function toast(msg,bad){const t=el('toast');t.textContent=msg;t.className=bad?'bad':'';t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,bad?9000:4000)}
+const fail=e=>{if(e.status===401&&me){me=null;boot()}toast(e.message,true)};
+let me=null,showAll=true,ticketKey=null;
+const board=()=>me.user.role==='board';
 
+// Asks in a dialog. Resolves to null if cancelled, otherwise the typed value (or true when there is no input).
+// Resolves on the tap itself, not on the dialog's 'close' event: that event can arrive late, and a second dialog
+// opened in between would swallow the answer to the first, silently losing a vote.
+function ask({title,body,ok,input,type='text',optional}){return new Promise(done=>{const d=el('dlg'),finish=v=>{d.close();done(v)};
+  el('dform').innerHTML=`<h2>${esc(title)}</h2><p>${esc(body)}</p>${input?`<label class="f">${esc(input)}<input id="dval" type="${type}" ${optional?'':'required'} autocomplete="off"></label>`:''}
+   <div class="row"><button class="main">${esc(ok)}</button><button type="button" id="dno">Cancel</button></div>`;
+  el('dno').onclick=()=>finish(null);
+  el('dform').onsubmit=e=>{e.preventDefault();finish(input?el('dval').value.trim():true)};
+  d.oncancel=e=>{e.preventDefault();finish(null)};d.showModal()})}
+
+/* ---------- shared pieces ---------- */
+const STEPS=[['submitted','Received'],['acknowledged','Seen'],['scheduled','Scheduled'],['done','Done']];
+const label=s=>STEPS.find(x=>x[0]===s)?.[1]??s;
+const late=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
+const place=t=>esc(t.lot_address||'Common area');
+const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
+  return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
+const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
+  <p class="soft">${place(t)}, ${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}</p>${track(t)}</a>`;
+const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
+function quorumView(q){
+  const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}%`;
+  // One square per unit only tells the truth when every unit counts the same. Otherwise show a bar of ownership.
+  const need=q.more_than?Math.floor(q.units_total*q.required_pct/100+1e-9)+1:Math.ceil(q.units_total*q.required_pct/100-1e-9),squares=q.equal_shares&&q.units_total<=120;
+  const art=squares
+   ?`<div class="lots" aria-hidden="true">${Array.from({length:q.units_total},(_,i)=>`<i class="${i<q.units_present?'in':i>=need?'extra':''}"></i>`).join('')}</div>`
+   :`<div class="meter" aria-hidden="true"><i style="width:${q.present/q.total*100}%"></i><b style="left:${q.required_pct}%"></b></div>`;
+  return `<div class="row between"><p><span class="big">${pc(q.present,q.total)}</span> of ownership here</p><span class="tag ${q.met?'ok':''}">${q.met?'Quorum met':squares?`${need-q.units_present} more units needed`:'No quorum yet'}</span></div>${art}
+   <p class="soft">${q.units_present} of ${q.units_total} units. Quorum is ${goal} of ownership.</p>`}
+const mState={scheduled:'Not started',open:'Open now',closed:'Closed',adjourned:'Adjourned'};
+const meetingCard=m=>`<a class="card" href="#/meeting/${m.id}"><div class="row between"><h2>${esc(m.title)}</h2><span class="tag ${m.status==='open'?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>${m.starts_at?`<p class="soft">${when(m.starts_at)}</p>`:''}</a>`;
+const RULES={present:'More than half of the ownership at the meeting',majority_all:'More than half of all ownership',two_thirds_all:'At least two thirds of all ownership'};
+const iso=v=>v?new Date(v).toISOString():null;
+const scopeText=p=>p.scope==='quorum'?'attendance only':Object.keys(p.instructions).length?'with voting instructions':'votes as they see fit';
+
+const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
+// Messages, photos and status changes in one time-ordered conversation.
+function thread(v){
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue'};
+  const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'?'':e.detail;
+  const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${x.author_role==='board'?', board':''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
+  const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
+  const file=a=>{const u=`/tickets/${v.ticket.id}/attachments/${a.id}`,name=esc(a.filename);
+    return a.mime?.startsWith('video/')?`<div class="pic"><video controls preload="metadata" src="${u}"></video><a href="${u}" target="_blank" rel="noopener">${name}</a></div>`
+     :`<a class="pic" href="${u}" target="_blank" rel="noopener">${a.mime?.startsWith('image/')?`<img loading="lazy" src="${u}" alt="${name}">`:name}</a>`};
+  return [...v.timeline.filter(e=>e.type!=='attachments_added').map(e=>[e.created_at,`<li class="event soft"><span>${names[e.type]??esc(e.type)}${detail(e)?`: ${esc(detail(e))}`:''}, ${when(e.created_at)}</span></li>`]),
+   ...v.messages.map(m=>[m.created_at,`<li class="${cls(m)}"><div class="say">${esc(m.body)}</div>${who(m)}</li>`]),
+   ...v.attachments.map(a=>[a.created_at,`<li class="${cls(a)}">${file(a)}${who(a)}</li>`])]
+   .sort((a,b)=>new Date(a[0])-new Date(b[0])).map(x=>x[1]).join('')}
+function markRead(id,v){const last=v.messages.at(-1)?.id;if(last)api('POST',`/tickets/${id}/read`,{last_message_id:last}).catch(()=>{})}
+// While a request is on screen, pick up new messages without touching a half-written reply.
+setInterval(async()=>{const [p,id]=route();if(!me||p!=='request'||document.hidden||!el('thread'))return;
+  try{const v=await api('GET','/tickets/'+id),html=thread(v),box=el('thread');if(route()[1]!==id||!box)return;
+    if(box.dataset.seen===undefined)box.dataset.seen=v.messages.length+v.attachments.length+v.timeline.length;
+    const n=String(v.messages.length+v.attachments.length+v.timeline.length);
+    if(box.dataset.seen!==n){box.innerHTML=html;box.dataset.seen=n;el('track').innerHTML=track(v.ticket);markRead(id,v)}}catch{}},10000);
+
+let deskFind='';
+const deskList=v=>v.units.map(x=>`<a href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}" data-find="${esc([x.address,...x.owners,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}"><span><b>${esc(x.address)}</b> <span class="soft">${esc(x.seat?.attendee||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
+  <span class="tag ${x.blocked?'bad':x.seat?'ok':''}">${x.blocked?'Behind':x.seat?(v.items.length&&x.voted.length>=v.items.length?'Voted':x.voted.length?'Part voted':'Here'):'Not here'}</span></a>`).join('');
+// Every word typed has to match, so "unit 12" and "smith" both work.
+function filterDesk(){const box=el('desklist');if(!box)return;const words=deskFind.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
+  for(const a of box.children){a.hidden=!words.every(w=>a.dataset.find.includes(w));if(!a.hidden)n++}el('nofind').hidden=n>0}
+// Keeps the list and quorum current while someone else checks people in, without disturbing the search box.
+setInterval(async()=>{const [p,id]=route();if(!me||p!=='desk'||document.hidden)return;
+  try{const v=await api('GET',`/meetings/${id}/desk`),box=el('desklist');if(!box||box.dataset.id!==id||box.contains(document.activeElement))return;box.innerHTML=deskList(v);el('deskq').innerHTML=quorumView(v.quorum);filterDesk()}catch{}},5000);
+
+/* ---------- pages: each returns HTML, and may return a function to run after it is on screen ---------- */
+const pages={
+ async home(){
+  const [{tickets},{meetings}]=await Promise.all([api('GET',`/orgs/${ORG}/tickets`),api('GET',`/orgs/${ORG}/meetings`)]);
+  const live=meetings.filter(m=>m.status==='open'),next=meetings.filter(m=>m.status==='scheduled');
+  const views=await Promise.all(live.map(m=>api('GET','/meetings/'+m.id)));
+  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted').length;
+  return `<div class="card"><h1>${board()?(waiting?`${waiting} request${waiting>1?'s':''} waiting for a reply`:'Every request has a reply'):(active.length?`You have ${active.length} open request${active.length>1?'s':''}`:'Something need fixing?')}</h1>
+    <p class="soft">Send a photo and a short note. You get a receipt showing it arrived.</p><div><a class="btn main" href="#/new">Report a problem</a></div></div>
+   ${views.map(v=>`<a class="card" href="#/meeting/${v.meeting.id}"><div class="row between"><h2>${esc(v.meeting.title)}</h2><span class="tag ok">Open now</span></div>${quorumView(v.quorum)}</a>`).join('')}
+   ${active.length?`<div class="row between"><h2>Open requests</h2><a href="#/requests">See all</a></div>${active.slice(0,4).map(t=>ticketCard(t,board())).join('')}`:''}
+   ${next.length?`<h2>Coming up</h2>${next.slice(0,3).map(meetingCard).join('')}`:''}`},
+ async requests(){
+  const all=board()&&showAll,{tickets}=await api('GET',`/orgs/${ORG}/tickets${all?'':'?mine=1'}`);
+  return `<div class="row between"><h1>${all?'All requests':'My requests'}</h1>${board()?`<button data-do="toggleAll">${all?'Show only mine':'Show all'}</button>`:''}</div>
+   ${tickets.map(t=>ticketCard(t,all)).join('')||'<div class="card"><p>No requests yet.</p><div><a class="btn main" href="#/new">Report a problem</a></div></div>'}`},
+ async new(){
+  ticketKey=newId();
+  const {categories}=await api('GET',`/orgs/${ORG}/categories`);
+  return `<h1>Report a problem</h1><form class="card" data-submit="createTicket">
+   <label class="f">What's broken?<input name="title" required maxlength="200" placeholder="Hose bib by the garage leaks"></label>
+   <label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
+   <div class="two"><label class="f">Where<select name="lot">${me.lots.map(l=>`<option value="${esc(l.id)}">${esc(l.address)}</option>`).join('')}<option value="">Common area</option></select></label>
+   <label class="f">Type<select name="category">${categories.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
+   <label class="f">Details (optional)<textarea name="description" rows="4" maxlength="5000"></textarea></label>
+   <div><button class="main">Send request</button></div></form>`},
+ async request(id){
+  const v=await api('GET','/tickets/'+id),t=v.ticket,left=unsent.get(id)??[];
+  markRead(id,v);
+  return `<div><a href="#/requests">Back to requests</a></div><div class="row between"><h1>${esc(t.title)}</h1>${late(t)?'<span class="tag bad">Overdue</span>':''}</div>
+   ${left.length?`<div class="card" role="alert"><h2>${left.length} file${left.length>1?'s have':' has'} not arrived</h2><ul class="log">${left.map(x=>`<li>${esc(x.file.name)} <span class="soft">${esc(x.why)}</span></li>`).join('')}</ul>
+     <p class="soft">Keep this page open until they are sent.</p><div class="row"><button class="main" data-do="resend" data-id="${esc(id)}">Try again</button><button data-do="dropFiles" data-id="${esc(id)}">Remove them</button></div></div>`:''}
+   <div class="card"><div id="track">${track(t)}</div><p>${place(t)}, ${esc(t.category)}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
+    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}Receipt ${esc(t.id.slice(0,8))}.</p>
+    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>`:''}</div>
+   <div class="card"><h2>Conversation</h2><ol class="thread" id="thread">${thread(v)}</ol></div>
+   <form class="card" data-submit="reply" data-id="${t.id}" data-key="${newId()}"><label class="f">Write a message<textarea name="body" rows="3" maxlength="5000"></textarea></label>
+    <label class="f">Add photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
+    ${board()?'<label class="check"><input name="internal" type="checkbox"> Board only: hide this from the person who filed it</label>':''}<div><button class="main">Send</button></div></form>
+   ${v.attachments.length?`<details><summary>Proof of arrival for ${v.attachments.length} file${v.attachments.length>1?'s':''}</summary><ul class="log soft">${v.attachments.map(a=>`<li style="overflow-wrap:anywhere">${esc(a.filename)}, ${size(a.size)}, received ${when(a.created_at)}<br>SHA-256 ${a.sha256}</li>`).join('')}</ul></details>`:''}`},
+ async meetings(){
+  const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),rank={open:0,scheduled:1,adjourned:2,closed:3};
+  return `<div class="row between"><h1>Meetings</h1>${board()?'<a class="btn main" href="#/new-meeting">New meeting</a>':''}</div>
+   ${meetings.sort((a,b)=>rank[a.status]-rank[b.status]).map(meetingCard).join('')||'<p>No meetings yet.</p>'}
+   ${board()?'<div class="row"><a class="btn" href="#/units">Units and owners</a><a class="btn" href="#/rules">Voting rules</a></div>':''}`},
+ async meeting(id){
+  const v=await api('GET','/meetings/'+id),m=v.meeting,q=v.quorum,open=m.status==='open',live=open||m.status==='scheduled',here=v.lots.filter(l=>l.checked_in&&!l.blocked);
+  const canProxy=live&&!v.proxy_closed,voting=v.online_voting!=='off';
+  const tools=[m.status==='scheduled'&&'<button class="main" data-do="act" data-act="open">Open meeting</button>',
+   open&&!q.met&&q.has_next_step&&'<button data-do="act" data-act="adjourn">Adjourn, no quorum</button>',open&&'<button data-do="act" data-act="close">Close meeting</button>'].filter(Boolean);
+  const unit=l=>{const who=l.via==='proxy'?` <span class="soft">by proxy, ${scopeText(l.proxy)}</span>`:'',btn=open&&!l.blocked&&!l.checked_in;
+   return `<div class="row between"><span>${esc(l.address)}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?'<span class="tag ok">Checked in</span>':''}
+     ${btn?`<button class="main" data-do="checkin" data-lot="${esc(l.id)}">Check in</button>`:''}${l.via==='proxy'?`<a href="#/proxy/${l.proxy.id}">View proxy</a>`:''}
+     ${l.via==='owner'&&!l.given&&canProxy?`<a class="btn" href="#/sign/${m.id}~${encodeURIComponent(l.id)}">Can't make it? Sign a proxy</a>`:''}</span></div>
+    ${l.given?`<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View or print</a>${canProxy?`<a href="#/sign/${m.id}~${encodeURIComponent(l.id)}">Replace</a>`:''}${live?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}">Cancel</button>`:''}</span></div>`:''}`};
+  const ballot=(i,l)=>{if(l.proxy&&(l.proxy.scope==='quorum'||l.owner_here))return '';const told=l.proxy?.instructions[i.root_id];
+   return `<div class="row"><span>${esc(l.address)}</span>${(told?[told]:['yes','no','abstain']).map(c=>`<button data-do="vote" data-item="${i.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}" data-title="${esc(i.title)}" data-choice="${c}">${c[0].toUpperCase()+c.slice(1)}</button>`).join('')}${told?'<span class="soft">as the owner instructed</span>':''}</div>`};
+  return `<div><a href="#/meetings">Back to meetings</a></div><div class="row between"><h1>${esc(m.title)}</h1><span class="tag ${open?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>
+   ${m.starts_at?`<p>${when(m.starts_at)}</p>`:''}
+   <div class="card">${quorumView(q)}${open&&!q.met&&q.has_next_step?'<p class="soft">Without quorum, the meeting can be adjourned to one with a lower requirement.</p>':''}</div>
+   ${v.is_board&&tools.length?`<div class="card"><h2>Run the meeting</h2><div class="row">${tools.join('')}<a class="btn" href="#/desk/${m.id}">Front desk</a></div></div>`:''}
+   ${v.can_simulate&&open?`<form class="card" data-submit="simulate"><h2>Test tool: simulate attendance</h2><div class="row"><label>Random units to check in <input name="count" type="number" min="1" value="${Math.ceil(q.units_total/5)}" required style="width:6em"></label><button>Check them in</button></div></form>`:''}
+   <div class="card"><h2>Your units</h2>${v.lots.map(unit).join('')||'<p class="soft">No units are linked to your account.</p>'}${live&&v.proxy_closed&&v.lots.length?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>
+   ${v.proxies&&live?`<div class="card"><h2>${v.proxies.length?`${v.proxies.length} ${v.proxies.length>1?'proxies':'proxy'} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(p.address)}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`:''}
+   ${v.items.length?`<div class="row between"><h2>Agenda</h2>${v.online_voting==='trial'&&(live||v.items.some(i=>i.online_votes))?'<span class="tag">Online votes are a trial, not binding</span>':''}</div>`:''}
+   ${v.items.map(i=>{const any=i.voted_lots.length;
+    return `<div class="card"><div class="row between"><h2>${esc(i.title)}</h2>${any?`<span class="tag ${i.passed?'ok':''}">${m.status==='closed'?(i.passed?'Passed':'Did not pass'):(i.passed?'Passing':'Not passing yet')}</span>`:''}</div>
+     ${voting||any?`<p>${['yes','no','abstain'].map(c=>`${pc(i.tally[c],q.total)} ${c} (${i.units[c]})`).join(', ')}</p>`:''}<p class="soft">Needs: ${RULES[i.rule].toLowerCase()}.</p>
+     ${open&&q.met&&voting?here.filter(l=>!i.voted_lots.includes(l.id)).map(l=>ballot(i,l)).join(''):''}</div>`}).join('')}
+   ${!open||!v.items.length?'':!voting?'<p class="soft">Online voting is turned off. Hand your ballot to the front desk.</p>':!q.met?'<p class="soft">Voting opens once quorum is met.</p>':!here.length?'<p class="soft">Check in to vote.</p>':''}`},
+ async desk(id){
+  const v=await api('GET',`/meetings/${id}/desk`),m=v.meeting;
+  setTimeout(()=>filterDesk());
+  return `<div><a href="#/meeting/${id}">Back to the meeting</a></div><h1>Front desk</h1>
+   ${m.status==='scheduled'?'<p>The meeting has not started. You can enter paper proxies now, and check people in once it is open.</p><div><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
+   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft">Online votes are set to trial. If ballots collected here are official, turn online voting off in Voting rules before the meeting opens, so the two are not mixed.</p>':''}
+   <div class="card" id="deskq">${quorumView(v.quorum)}</div>
+   <div class="desk"><label class="f">Find a unit or owner<input id="find" type="search" autocomplete="off" value="${esc(deskFind)}" data-input="find"></label></div>
+   <div class="units" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
+ async deskunit(key){
+  const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET',`/meetings/${mid}/desk`),x=v.units.find(y=>y.id===lot),m=v.meeting,p=x?.proxy,open=m.status==='open';
+  if(!x)throw new Error('Unit not found.');
+  const hid=`data-id="${esc(mid)}" data-key="${esc(lot)}"`,done=!['open','scheduled'].includes(m.status);
+  const also=p&&x.seat?.method==='proxy'?v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&y.proxy.holder.toLowerCase()===p.holder.toLowerCase()):[];
+  const quorumOnly=x.seat?.method==='proxy'&&p?.scope==='quorum',left=v.items.filter(i=>!x.voted.includes(i.id));
+  const marks=(i,told)=>`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
+  return `<div><a href="#/desk/${mid}">Back to the front desk</a></div><div class="row between"><h1>${esc(x.address)}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Checked in</span>':''}</div>
+   <p>${x.owners.length?`Owner on file: ${x.owners.map(esc).join(', ')}`:'No owner on file. Check ownership against your records.'}</p>
+   ${p?`<p>${esc(p.holder)} holds a ${p.source==='paper'?'paper ':''}proxy, ${scopeText(p)}. <a href="#/proxy/${p.id}">View</a></p>`:''}
+   ${done?`<p>This meeting is ${esc(m.status)}.</p>`:''}
+   ${x.seat?`<div class="card"><div class="row between"><p>${x.seat.method==='simulated'?'Checked in by the test tool':`Here ${x.seat.method==='proxy'?'by proxy':'as owner'}${x.seat.attendee?`: ${esc(x.seat.attendee)}`:''}${x.seat.desk?'':', from their phone'}`}</p>${open&&!x.voted.length?`<button data-do="deskUndo" ${hid} data-what="checkin/undo" data-ask="Undo this check-in?">Undo check-in</button>`:''}</div>
+     ${open&&x.seat.method==='proxy'?`<form class="row" data-submit="deskIn" ${hid}><input type="hidden" name="as" value="owner"><label class="f">The owner is here after all? Their name<input name="name" required maxlength="200"></label><button>Switch to owner</button></form>`:''}
+     ${also.length&&open?`<p>${esc(p.holder)} also holds proxies for ${also.map(y=>esc(y.address)).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-name="${esc(x.seat.attendee||p.holder)}">Check in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
+    :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Check in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name=""><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
+      <label class="f">Name of the person here<input name="name" required maxlength="200" autocomplete="off"></label><p class="soft">Check who they are before you check them in.</p><div><button class="main">Check in</button></div></form>`:''}
+   ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Paper ballot</h2>
+      ${x.voted.length?`<p>${left.length?`Voted on ${x.voted.length} of ${v.items.length} items.`:'This unit has voted on everything.'}</p>`:''}
+      ${quorumOnly?'<p>This proxy counts toward quorum only, so there is no vote to enter.</p>':!v.quorum.met?'<p>Voting opens once quorum is met.</p>':left.map(i=>marks(i,x.seat.method==='proxy'?p?.instructions[i.root_id]:null)).join('')+(left.length?'<p class="soft">Leave an item unmarked if it is blank on the ballot.</p><div><button class="main">Save ballot</button></div>':'')}
+      ${x.desk_votes?`<div><button type="button" data-do="deskUndo" ${hid} data-what="vote/undo" data-ask="Remove the ballot entered here?">Entered wrong? Remove ballot</button></div>`:''}</form>`:''}
+   ${done?'':`<details class="card"><summary>Enter a paper proxy</summary><form data-submit="deskProxy" ${hid}>
+      ${p?`<label class="opt"><input type="checkbox" name="replace" required><span>This one is newer than the proxy ${esc(p.holder)} holds, signed ${new Date(p.signed_at).toLocaleDateString([],{dateStyle:'medium'})}. Replace it.</span></label>`:''}
+      ${v.proxy_closed?'<label class="opt"><input type="checkbox" name="received" required><span>We received this paper before the meeting started.</span></label>':''}
+      <label class="f">Owner who signed it<input name="signature" required maxlength="200" autocomplete="off"></label><label class="f">Date on it<input name="signed" type="date" required></label>
+      <div class="two"><label class="f">Proxy's name<input name="pname" required maxlength="200" autocomplete="off"></label><label class="f">Proxy's email, if they use Fixlog<input name="pemail" type="email" maxlength="200" autocomplete="off"></label></div>
+      <fieldset><legend>What may they do?</legend><label class="opt"><input type="radio" name="scope" value="full" checked data-change="scope"><span>Attend and vote</span></label><label class="opt"><input type="radio" name="scope" value="quorum" data-change="scope"><span>Count toward quorum only</span></label></fieldset>
+      ${v.items.length?`<fieldset id="how"><legend>Instructions on the paper</legend>${v.items.map(i=>`<label class="f">${esc(i.title)}<select data-item="${i.root_id}"><option value="">None, they decide</option><option value="yes">Yes</option><option value="no">No</option><option value="abstain">Abstain</option></select></label>`).join('')}</fieldset>`:''}
+      <div><button class="main">Save proxy</button></div><p class="soft">Keep the paper. It is the original.</p></form></details>`}
+   ${p&&!done?`<div><button data-do="deskUndo" ${hid} data-what="proxy/cancel" data-ask="Has the owner told you they are cancelling this proxy?">Owner is cancelling the proxy</button></div>`:''}`},
+ async sign(key){
+  const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET','/meetings/'+mid),l=v.lots.find(x=>x.id===lot&&x.via==='owner');
+  if(!l)throw new Error('That unit is not linked to your account.');
+  if(v.proxy_closed)throw new Error(`New proxies are closed: ${v.proxy_closed}.`);
+  return `<div><a href="#/meeting/${mid}">Back to the meeting</a></div><h1>Sign a proxy for ${esc(l.address)}</h1>
+   <p>Someone you trust attends <b>${esc(v.meeting.title)}</b>${v.meeting.starts_at?` on ${when(v.meeting.starts_at)}`:''} in your place. If it is adjourned, this covers the continuation too.</p>
+   ${l.given?`<p class="tag">This replaces your proxy to ${esc(l.given.holder)}.</p>`:''}
+   <form class="card" data-submit="signProxy" data-id="${mid}" data-key="${esc(lot)}">
+    <div class="two"><label class="f">Their full name<input name="pname" required maxlength="200"></label><label class="f">Their email<input name="pemail" type="email" required maxlength="200"></label></div>
+    <p class="soft">They need to sign in with this email to act for you.</p>
+    <fieldset><legend>What may they do?</legend>
+     <label class="opt"><input type="radio" name="scope" value="full" checked data-change="scope"><span>Attend and vote for me</span></label>
+     <label class="opt"><input type="radio" name="scope" value="quorum" data-change="scope"><span>Count me toward quorum only, with no vote</span></label></fieldset>
+    ${v.items.length?`<fieldset id="how"><legend>How should they vote?</legend>${v.items.map(i=>`<label class="f">${esc(i.title)}<select data-item="${i.root_id}"><option value="">They decide</option><option value="yes">Yes</option><option value="no">No</option><option value="abstain">Abstain</option></select></label>`).join('')}
+     <p class="soft">Fixlog holds them to your choices. They and the board can see what you pick.</p></fieldset>`:''}
+    <label class="f">Your full name, as your signature<input name="signature" required maxlength="200" autocomplete="name"></label>
+    <label class="opt"><input name="agree" type="checkbox" required><span>I own ${esc(l.address)}, and typing my name above is my signature on this proxy.</span></label>
+    <div><button class="main">Sign and file proxy</button></div><p class="soft">You can cancel or replace it from the meeting page. It expires after 11 months.</p></form>`},
+ async proxy(id){
+  const v=await api('GET','/proxies/'+id),p=v.proxy,d=x=>new Date(x).toLocaleString([],{dateStyle:'long',timeStyle:'short'});
+  return `<div class="row between noprint"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Print</button></div>
+   ${v.active?'':'<p class="tag bad">This proxy is no longer active. It was cancelled, replaced or has expired.</p>'}${v.intact?'':'<p class="tag bad">This record has been altered since it was signed.</p>'}
+   <article class="card paper"><h1>Proxy</h1><p>${esc(p.association)}</p>
+    <p>I, <b>${esc(p.owner)}</b>, an owner of <b>${esc(p.unit)}</b>, appoint <b>${esc(p.holder)}</b>${p.holder_email?` (${esc(p.holder_email)})`:''} as my proxy for the meeting <b>${esc(p.meeting)}</b>${p.meeting_starts?`, set for ${d(p.meeting_starts)}`:''}, and for any continuation if it is adjourned.</p>
+    <p>${p.scope==='quorum'?'My proxy may attend so that my unit counts toward quorum. My proxy may not vote.':'My proxy may attend and vote for my unit'+(p.items.some(i=>i.choice)?' as follows:':' as they see fit.')}</p>
+    ${p.scope!=='quorum'&&p.items.some(i=>i.choice)?`<table><tbody>${p.items.map(i=>`<tr><td>${esc(i.title)}</td><td>${i.choice?`Vote ${i.choice}`:'As they see fit'}</td></tr>`).join('')}</tbody></table>`:''}
+    <p>I may cancel this proxy at any time. It replaces any earlier proxy for this meeting and expires on ${new Date(p.expires_at).toLocaleDateString([],{dateStyle:'long'})}.</p>
+    ${p.source==='paper'?`<p><b>Copy of a paper proxy</b> signed by ${esc(p.owner)}, dated ${new Date(p.signed_on+'T12:00').toLocaleDateString([],{dateStyle:'long'})}. Entered by ${esc(p.entered_by)} on ${d(p.entered_at)}. The signed paper is the original.</p>`
+     :`<p>Signed electronically by <b>${esc(p.owner)}</b> (${esc(p.owner_email)}) on ${d(p.signed_at)}.</p><div class="lines"><div>Owner's signature and date, if also signing on paper</div><div>Received by the Secretary, date and time</div></div>`}
+    <p class="soft" style="overflow-wrap:anywhere">Record ${esc(p.id)}<br>Fingerprint ${esc(v.hash)}</p></article>`},
+ async units(){
+  const {units}=await api('GET',`/orgs/${ORG}/units`),total=units.reduce((s,u)=>s+u.share_pct,0);
+  return `<div><a href="#/meetings">Back to meetings</a></div><h1>Units and owners</h1>
+   <p>${units.length} units, with shares adding up to ${+total.toFixed(3)}%.</p>
+   <details class="card"><summary>Set ownership shares</summary><form data-submit="shares"><label class="f">One unit per line, then a comma and its share in percent<textarea name="list" rows="8" required placeholder="Unit 101, 0.9615"></textarea></label>
+    <p class="soft">Copy these from the exhibit in your declaration. All units together must come to 100%.</p><div><button class="main">Save shares</button></div></form></details>
+   <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td>${esc(u.address)}<br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
+     <td>${u.owners.map(esc).join('<br>')||'<span class="soft">None</span>'}<br><button class="quiet" style="padding:0" data-do="editOwners" data-id="${esc(u.id)}" data-name="${esc(u.address)}" data-owners="${esc(u.owners.join(', '))}">Edit</button></td>
+     <td><input type="checkbox" style="width:22px;height:22px" aria-label="${esc(u.address)} is current on assessments" ${u.good_standing?'checked':''} data-change="standing" data-id="${esc(u.id)}"></td></tr>`).join('')}</tbody></table></div>`},
+ async rules(){
+  const {rules:r}=await api('GET',`/orgs/${ORG}/rules`),box=(k,t)=>`<label class="opt"><input type="checkbox" name="${k}" ${r[k]?'checked':''}><span>${t}</span></label>`;
+  setTimeout(()=>{if(el('steps')&&!el('steps').children.length)r.quorum_steps.forEach(addStep)});
+  return `<div><a href="#/meetings">Back to meetings</a></div><h1>Voting rules</h1><p>Change these when your bylaws change. They lock while a meeting is open, and finished meetings keep their results.</p>
+   <form class="card" data-submit="rules"><fieldset><legend>Quorum for new meetings</legend><div id="steps" class="log"></div><div><button type="button" data-do="addStep">Add a reduced step</button></div>
+     ${box('quorum_strict','Quorum takes more than this percentage, so landing exactly on it is not enough')}</fieldset>
+    <fieldset><legend>Proxies and voters</legend>${box('proxies_before_start','Proxies must be filed before the meeting starts')}${box('require_current','Only units current on assessments can attend and vote')}</fieldset>
+    <fieldset><legend>Online voting</legend>${[['off','Off: use Fixlog for attendance, proxies and quorum only'],['trial','Trial: people vote here, and results are marked as not binding'],['binding','Binding: votes here are official. Your bylaws or certificate of formation need to allow it']].map(([k,t])=>`<label class="opt"><input type="radio" name="online_voting" value="${k}" ${r.online_voting===k?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+    <div><button class="main">Save rules</button></div></form>`},
+ async 'new-meeting'(){
+  const {rules}=await api('GET',`/orgs/${ORG}/rules`);
+  setTimeout(()=>{if(el('steps')&&!el('steps').children.length){rules.quorum_steps.forEach(addStep);addItem()}});
+  return `<div><a href="#/meetings">Back to meetings</a></div><h1>New meeting</h1><form class="card" data-submit="createMeeting">
+   <label class="f">Title<input name="title" required maxlength="200"></label>
+   <label class="f">Starts<input name="starts" type="datetime-local" required></label><p class="soft">This is also the deadline for proxies if your rules set one. Fixlog does not send the meeting notice yet.</p>
+   <fieldset><legend>Agenda items to vote on</legend><div id="agenda" class="log"></div><div><button type="button" data-do="addItem">Add an item</button></div></fieldset>
+   <fieldset><legend>Quorum</legend><div id="steps" class="log"></div><div><button type="button" data-do="addStep">Add a reduced step</button></div>
+    <p class="soft">Each reduced step applies if the meeting before it is adjourned for lack of quorum.</p></fieldset>
+   <div><button class="main">Create meeting</button></div></form>`},
+};
+function addItem(){el('agenda').insertAdjacentHTML('beforeend',`<div class="card item"><label class="f">Item<input class="ititle" maxlength="300"></label><label class="f">Needs<select class="irule">${Object.entries(RULES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></label><div><button type="button" class="quiet" data-do="removeItem">Remove</button></div></div>`)}
+function addStep(v){const box=el('steps');if(box.children.length>=5)return toast('Five steps is the most a meeting can have.',true);
+  box.insertAdjacentHTML('beforeend',`<div class="row"><label><span></span> <input type="number" min="0.01" max="100" step="any" required value="${v??''}" style="width:6em"> %</label><button type="button" class="quiet" data-do="removeStep">Remove</button></div>`);labelSteps()}
+const labelSteps=()=>[...el('steps').children].forEach((r,i)=>{r.querySelector('span').textContent=i?`After adjournment ${i}`:'To start';r.querySelector('button').hidden=i===0});
+
+/* ---------- actions ---------- */
+const route=()=>{const [p,id]=location.hash.replace(/^#\//,'').split('/');return pages[p]?[p,id]:['home']};
+const here=()=>`/meetings/${route()[1]}`;
+const actions={
+ logout:async()=>{await api('POST','/auth/logout');me=null;location.hash='#/home';await boot()},
+ toggleAll:()=>{showAll=!showAll;return render()},
+ resend:async b=>{const id=b.dataset.id,list=unsent.get(id)??[];unsent.delete(id);let failed=0;
+  for(const x of list)failed+=await upload(id,[x.file],x.internal,()=>toast(`Sending ${x.file.name}`));await render();if(failed)toast('Still not arriving. Check your connection and try again.',true);else toast('All files received.')},
+ dropFiles:async b=>{unsent.delete(b.dataset.id);await render()},
+ addStep:()=>addStep(),
+ addItem:()=>addItem(),
+ removeItem:b=>b.closest('.item').remove(),
+ editOwners:async b=>{const v=await ask({title:`Owners of ${b.dataset.name}`,body:`Now: ${b.dataset.owners||'none'}. Enter every owner's email, separated by commas. Co-owners share one vote.`,input:'Emails',optional:true,ok:'Save owners'});if(v===null)return;
+  await api('PATCH','/units/'+encodeURIComponent(b.dataset.id),{owners:v.split(',').map(x=>x.trim()).filter(Boolean)});await render();toast('Owners saved.')},
+ removeStep:d=>{d.parentElement.remove();labelSteps()},
+ act:async b=>{const a=b.dataset.act;
+  let body;
+  if(a==='close'&&!await ask({title:'Close this meeting?',body:'Check-in and voting end now, and the results are saved. A closed meeting cannot be reopened.',ok:'Close meeting'}))return;
+  if(a==='adjourn'){const at=await ask({title:'Adjourn for lack of quorum?',body:'This meeting ends, and a new one is created with the lower quorum. Proxies already signed carry over. Under many bylaws the owners present make this decision.',input:'The new meeting starts',type:'datetime-local',ok:'Adjourn'});if(!at)return;body={starts_at:iso(at)}}
+  const r=await api('POST',`${here()}/${a}`,body);if(r.next_meeting_id)location.hash='#/meeting/'+r.next_meeting_id;else await render()},
+ checkin:async b=>{await api('POST',here()+'/checkin',{lot_id:b.dataset.lot});await render()},
+ cancelProxy:async b=>{if(!await ask({title:`Cancel the proxy for ${b.dataset.name}?`,body:'That person can no longer act for your unit. Votes they have already cast stay as they are.',ok:'Cancel proxy'}))return;
+  await api('POST',`/meetings/${b.dataset.meeting}/proxy/cancel`,{lot_id:b.dataset.lot});await render();toast('Proxy cancelled.')},
+ print:()=>print(),
+ openFromDesk:async()=>{await api('POST',`/meetings/${route()[1]}/open`);await render()},
+ deskUndo:async b=>{if(!await ask({title:b.dataset.ask,body:'This is recorded in the audit log.',ok:'Yes'}))return;await api('POST',`/meetings/${b.dataset.id}/desk/${b.dataset.what}`,{lot_id:b.dataset.key});await render();toast('Done.')},
+ deskAlso:async b=>{const lots=JSON.parse(b.dataset.lots);for(const lot_id of lots)await api('POST',`/meetings/${b.dataset.id}/desk/checkin`,{lot_id,as:'proxy',name:b.dataset.name});await render();toast(`${lots.length} more checked in.`)},
+ vote:async b=>{const {item,lot,name,title,choice}=b.dataset;if(!await ask({title:`Vote ${choice} for ${name}?`,body:`${title}. A vote cannot be changed once cast.`,ok:`Vote ${choice}`}))return;
+  await api('POST',`/items/${item}/vote`,{lot_id:lot,choice});await render();toast('Vote recorded.')},
+};
+const submits={
+ dev:async f=>{await api('POST','/auth/dev',{email:f.email.value.trim().toLowerCase(),name:f.fullname.value.trim()});await boot()},
+ createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Please say what's broken.")}
+  const files=[...f.files.files],btn=document.querySelector('form .main'),say=t=>btn.textContent=t;
+  try{say('Sending request');
+   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value,description:f.description.value,category:f.category.value,lot_id:f.lot.value||null,client_id:ticketKey}));
+   // The request is saved from here on. Files that fail are kept on its page, so nobody files it twice.
+   const failed=await upload(receipt.ticket_id,files,false,say);
+   location.hash='#/request/'+receipt.ticket_id;
+   if(failed)toast(`Your request was saved, but ${failed} of ${files.length} files did not arrive. You can send them again here.`,true);
+   else toast(`Request received${files.length?` with ${files.length} file${files.length>1?'s':''}`:''}.`)
+  }finally{say('Send request')}},
+ reply:async f=>{const id=f.dataset.id,body=f.body.value.trim(),files=[...f.files.files],internal=!!f.internal?.checked;
+  if(!body&&!files.length){f.body.focus();throw new Error('Write a message or choose a photo first.')}
+  if(body)await retry(()=>api('POST',`/tickets/${id}/messages`,{body,internal,client_id:f.dataset.key}));
+  f.body.value='';const failed=files.length?await upload(id,files,internal,t=>toast(t)):0;await render();
+  if(failed)toast(`${failed} of ${files.length} files did not arrive. You can send them again here.`,true);else toast('Sent.')},
+ simulate:async f=>{const r=await api('POST',`/dev${here()}/simulate`,{count:Number(f.count.value)});await render();toast(`${r.checked_in} lots checked in.`)},
+ createMeeting:async f=>{const r=await api('POST',`/orgs/${ORG}/meetings`,{title:f.title.value,starts_at:iso(f.starts.value),quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),
+  items:[...document.querySelectorAll('.item')].map(x=>({title:x.querySelector('.ititle').value.trim(),rule:x.querySelector('.irule').value})).filter(x=>x.title)});location.hash='#/meeting/'+r.id},
+ signProxy:async f=>{const picked=name=>document.querySelector(`input[name=${name}]:checked`).value,scope=picked('scope');
+  const instructions=scope==='full'?Object.fromEntries([...document.querySelectorAll('#how select')].filter(x=>x.value).map(x=>[x.dataset.item,x.value])):{};
+  const r=await api('POST',`/meetings/${f.dataset.id}/proxy`,{lot_id:f.dataset.key,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,instructions,signature:f.signature.value,agree:f.agree.checked});
+  location.hash='#/proxy/'+r.id;toast('Proxy signed and filed.')},
+ deskIn:async f=>{const as=document.querySelector('form[data-submit=deskIn] [name=as]:checked')?.value??f.as.value;
+  await api('POST',`/meetings/${f.dataset.id}/desk/checkin`,{lot_id:f.dataset.key,as,name:f.name.value});await render();toast('Checked in.')},
+ deskVote:async f=>{const votes=Object.fromEntries([...document.querySelectorAll('form[data-submit=deskVote] input:checked')].map(x=>[x.dataset.item,x.value]));
+  if(!Object.keys(votes).length)throw new Error('Mark at least one item.');
+  await api('POST',`/meetings/${f.dataset.id}/desk/vote`,{lot_id:f.dataset.key,votes});deskFind='';location.hash='#/desk/'+f.dataset.id;toast('Ballot saved.')},
+ deskProxy:async f=>{const scope=document.querySelector('input[name=scope]:checked').value;
+  await api('POST',`/meetings/${f.dataset.id}/desk/proxy`,{lot_id:f.dataset.key,signature:f.signature.value,signed_on:f.signed.value,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,replace:!!f.replace?.checked,received_in_time:!!f.received?.checked,
+   instructions:scope==='full'?Object.fromEntries([...document.querySelectorAll('#how select')].filter(x=>x.value).map(x=>[x.dataset.item,x.value])):{}});await render();toast('Paper proxy saved.')},
+ shares:async f=>{const units=f.list.value.split('\n').map(x=>x.trim()).filter(Boolean).map((line,n)=>{const m=line.match(/^(.+?)[,\t]\s*([\d.]+)\s*%?$/);if(!m)throw new Error(`Line ${n+1} should look like: Unit 101, 0.9615`);return {address:m[1].trim(),share_pct:Number(m[2])}});
+  const r=await api('PUT',`/orgs/${ORG}/units`,{units});await render();toast(`Shares saved for ${r.updated+r.added} units.`)},
+ rules:async f=>{await api('PATCH',`/orgs/${ORG}/rules`,{quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),online_voting:document.querySelector('input[name=online_voting]:checked').value,
+  ...Object.fromEntries(['quorum_strict','proxies_before_start','require_current'].map(k=>[k,f[k].checked]))});toast('Rules saved.')},
+};
+const changes={
+ deskWho:r=>{const n=r.form.querySelector('[name=name]');n.value=r.dataset.name},
+ scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
+ standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
+ setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
+// A form field named "title" or "files" shadows form.title, so handlers get the named fields plus the form's dataset.
+const fields=f=>Object.assign(Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x])),{dataset:f.dataset});
+async function busy(btn,fn){if(btn)btn.disabled=true;try{await fn()}catch(e){fail(e)}finally{if(btn)btn.disabled=false}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)busy(b,()=>actions[b.dataset.do](b))});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-submit]');if(f){e.preventDefault();busy(e.submitter,()=>submits[f.dataset.submit](fields(f)))}});
+document.addEventListener('input',e=>{if(e.target.dataset.input==='find'){deskFind=e.target.value;filterDesk()}});
+document.addEventListener('change',e=>{const s=e.target.closest('[data-change]');if(s)busy(s,()=>changes[s.dataset.change](s))});
+
+/* ---------- shell ---------- */
+let turn=0,shown=null;
+async function render(){
+  if(!me)return;const mine=++turn,[p,id]=route(),key=p+'/'+(id??'');let html;
+  try{html=await pages[p](id)}catch(e){if(mine!==turn)return;fail(e);if(!me)return;html='<div class="card"><p>This page could not be loaded.</p><div><a class="btn" href="#/home">Go home</a></div></div>'}
+  if(mine!==turn||!me)return; // a newer page was opened while this one loaded
+  el('main').innerHTML=html;
+  const tab={request:'requests',meeting:'meetings','new-meeting':'meetings',sign:'meetings',proxy:'meetings',units:'meetings',rules:'meetings',desk:'meetings',deskunit:'meetings'}[p]??p;
+  document.querySelectorAll('nav a').forEach(a=>a.getAttribute('href')==='#/'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(shown!==key){scrollTo(0,0);shown=key}
+}
+addEventListener('hashchange',render);
 async function boot(){
-  try{const me=await api('GET','/me');shell(me)}catch{loginView()}
+  try{me=await api('GET','/me')}catch(e){me=null;if(e.status!==401)fail(e);return loginView().catch(fail)}
+  shown=null;
+  el('app').innerHTML=`<header><div class="bar"><a class="logo" href="#/home">Fixlog</a><nav aria-label="Main"><a href="#/home">Home</a><a href="#/requests">Requests</a><a href="#/meetings">Meetings</a><a class="add" href="#/new">Report</a></nav>
+   <div class="who"><span>${esc(me.user.name||me.user.email)}${board()?', board':''}</span><button class="quiet" data-do="logout">Log out</button></div></div></header><main id="main"></main>`;
+  await render();
 }
 async function loginView(){
   const cfg=await api('GET','/config');
-  $.innerHTML=`<div class="card"><b>Sign in</b><div id="g"></div>${cfg.devLogin?`<p class="muted">Dev login (Google not configured). First user becomes board.</p>
-   <input id="em" placeholder="email"><input id="nm" placeholder="name"><button onclick="dev()">Dev login</button>`:''}</div>`;
-  if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google)return;clearInterval(t);
+  el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card"><h1>Report it, track it, vote on it</h1><p class="soft">Sign in to send a request or join a meeting.</p><div id="g"></div>
+   ${cfg.devLogin?`<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div>
+   <p class="soft">Development sign-in, used because Google is not set up. The first person to sign in becomes the board.</p></form>`:''}</div></main>`;
+  if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google||!el('g'))return;clearInterval(t);
     google.accounts.id.initialize({client_id:cfg.googleClientId,callback:r=>api('POST','/auth/google',{credential:r.credential}).then(boot).catch(fail)});
-    google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',size:'large'})},200)}
+    google.accounts.id.renderButton(el('g'),{theme:'outline',size:'large'})},200)}
 }
-window.dev=()=>api('POST','/auth/dev',{email:em.value.trim().toLowerCase(),name:nm.value}).then(boot).catch(fail);
-function shell(me){
-  $.innerHTML=`<div class="row"><span>${esc(me.user.name||me.user.email)} (${me.user.role})</span><button onclick="api('POST','/auth/logout').then(boot)">Log out</button></div>
-  <nav><button onclick="go('requests')">Requests</button><button onclick="go('meetings')">Meetings</button></nav><div id="main"></div>`;
-  go(tab);
-}
-window.go=t=>{tab=t;meetingId=null;(t==='requests'?requests:meetings)()};
-const main=()=>document.getElementById('main');
-
-async function requests(){
-  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`);
-  main().innerHTML=`<div class="card"><b>New request</b><br><input id="t" placeholder="What's broken?" style="width:90%">
-   <textarea id="d" placeholder="Details" style="width:90%"></textarea><input id="f" type="file" accept="image/*,video/*" multiple capture="environment">
-   <button onclick="submitReq()">Submit</button><div id="rc"></div></div>`+
-   tickets.map(t=>`<div class="card"><b>${esc(t.title)}</b> <span class="muted">${esc(t.status)}${t.escalated_at?' · ESCALATED':''}</span><br>
-   <span class="muted">respond by ${new Date(t.due_at).toLocaleString()}</span></div>`).join('');
-}
-window.submitReq=async()=>{try{
-  const {receipt}=await api('POST',`/orgs/${ORG}/tickets`,{title:t.value,description:d.value});let n=0,msg='';
-  if(f.files.length){const fd=new FormData();for(const x of f.files)fd.append('file',x);
-    const r=await fetch(`/tickets/${receipt.ticket_id}/attachments`,{method:'POST',body:fd});const j=await r.json();
-    if(!r.ok)throw new Error(j.error);n=j.receipt.received.length;msg=j.receipt.received.map(x=>esc(x.filename)+' ✓ '+x.sha256.slice(0,8)).join('<br>')}
-  document.getElementById('rc').innerHTML=`<p>Receipt: <b>${receipt.ticket_id.slice(0,8)}</b>, ${n} file(s) received<br>${msg}</p>`;setTimeout(requests,2500)}catch(e){fail(e)}};
-
-async function meetings(){
-  const {meetings:ms}=await api('GET',`/orgs/${ORG}/meetings`);
-  main().innerHTML=ms.map(m=>`<div class="card"><b>${esc(m.title)}</b> <span class="muted">${m.status}</span>
-   <button onclick="openMeeting('${m.id}')">Open</button></div>`).join('')||'<p>No meetings.</p>';
-}
-window.openMeeting=async id=>{meetingId=id;const v=await api('GET','/meetings/'+id);const m=v.meeting,qr=v.quorum;
-  const pct=Math.min(100,Math.round(qr.present/qr.total*100));
-  main().innerHTML=`<button onclick="go('meetings')">&larr; Back</button><h3>${esc(m.title)} <span class="muted">${m.status}</span></h3>
-  <div class="card"><b>Quorum</b>: ${qr.present}/${qr.total} lots present (${pct}%), need ${qr.required_pct}% ${qr.met?'✅ met':'❌ not met'}
-   <div class="bar ${qr.met?'ok':''}"><i style="width:${pct}%"></i></div>
-   ${qr.has_next_step?`<p class="muted">If quorum fails the meeting can be adjourned to a reduced requirement.</p>`:''}</div>
-  ${v.is_board?`<div class="card row"><b>Board</b> <button onclick="act('open')">Open</button><button onclick="act('close')">Close</button><button onclick="act('adjourn')">Adjourn (no quorum)</button></div>`:''}
-  <div class="card"><b>Your lots</b>${v.lots.map(l=>`<div class="row">${esc(l.address)} <span class="muted">(${l.via})</span>
-    ${l.checked_in?'✓ checked in':`<button onclick="checkin('${l.id}')">Check in</button>`}
-    ${l.via==='owner'?`<button onclick="proxy('${l.id}')">Assign proxy</button>`:''}</div>`).join('')||'<p class="muted">No lots assigned.</p>'}</div>
-  ${v.items.map(i=>`<div class="card"><b>${esc(i.title)}</b><br>Yes ${i.tally.yes} · No ${i.tally.no} · Abstain ${i.tally.abstain} ${i.tally.yes+i.tally.no?(i.passed?'→ passing':'→ failing'):''}
-   ${v.lots.filter(l=>l.checked_in&&!i.voted_lots.includes(l.id)).map(l=>`<div class="row">${esc(l.address)}:
-    ${['yes','no','abstain'].map(c=>`<button onclick="vote('${i.id}','${l.id}','${c}')">${c}</button>`).join('')}</div>`).join('')}</div>`).join('')}`};
-const re=()=>openMeeting(meetingId);
-window.act=n=>api('POST',`/meetings/${meetingId}/${n}`).then(r=>r.next_meeting_id?openMeeting(r.next_meeting_id):re()).catch(fail);
-window.checkin=l=>api('POST',`/meetings/${meetingId}/checkin`,{lot_id:l}).then(re).catch(fail);
-window.vote=(i,l,c)=>api('POST',`/items/${i}/vote`,{lot_id:l,choice:c}).then(re).catch(fail);
-window.proxy=l=>{const e=prompt('Proxy holder email:');if(e)api('POST',`/meetings/${meetingId}/proxy`,{lot_id:l,proxy_email:e}).then(()=>alert('Proxy assigned')).catch(fail)};
 boot();
 </script></body></html>

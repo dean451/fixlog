@@ -1,21 +1,48 @@
 import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import { randomUUID, createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import { createWriteStream, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 export const schemaSql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 const STATUSES = ['submitted', 'acknowledged', 'scheduled', 'done'];
-const MAX_FILE = 25 * 1024 * 1024;
+// Categories depend on the kind of org, so the ticket engine itself stays generic.
+const CATEGORIES = {
+  hoa: ['Plumbing', 'Electrical', 'Building exterior', 'Landscaping', 'Gates and parking', 'Pool and amenities', 'Other'],
+  trades: ['Repair', 'Quote', 'Other'],
+};
+const categoriesFor = (org) => CATEGORIES[org.kind] ?? ['Other'];
+const MAX_FILE = 200 * 1024 * 1024; // phone videos pass 25 MB within seconds
+// Types a browser may show in the page. Everything else is download-only, so an uploaded HTML or SVG file can't run here.
+const INLINE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif', 'video/mp4', 'video/quicktime', 'video/webm']);
 
 import { registerGov } from './gov.js';
 
-export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId }) {
+export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId, maxFile = MAX_FILE }) {
   const app = Fastify({ logger });
-  await app.register(multipart, { limits: { fileSize: MAX_FILE, files: 10 } });
+  await app.register(multipart, { limits: { fileSize: maxFile, files: 10 } });
+  await app.register(cookie, { secret });
   await mkdir(uploadDir, { recursive: true });
+
+  // The signed-in user, or null.
+  const me = async (req) => {
+    const c = req.cookies.sid && req.unsignCookie(req.cookies.sid);
+    return c?.valid ? (await pool.query('SELECT * FROM users WHERE id=$1', [c.value])).rows[0] ?? null : null;
+  };
+  const getOrg = async (id) => (await pool.query('SELECT * FROM orgs WHERE id=$1', [id])).rows[0];
+  // Loads a ticket for the person who filed it or a board member. Anyone else gets the same 404 as for a missing ticket.
+  // NOTE: 'board' is a role on the user, not per org. Make it per org before hosting more than one association.
+  async function ticketFor(req, reply) {
+    const u = await me(req);
+    if (!u) { reply.code(401).send({ error: 'login required' }); return {}; }
+    const t = (await pool.query('SELECT t.*, l.address AS lot_address FROM tickets t LEFT JOIN lots l ON l.id=t.lot_id WHERE t.id=$1', [req.params.id])).rows[0];
+    if (!t || (u.role !== 'board' && t.user_id !== u.id)) { reply.code(404).send({ error: 'ticket not found' }); return {}; }
+    return { u, t };
+  }
 
   const log = (ticketId, type, detail) =>
     pool.query('INSERT INTO events (ticket_id, type, detail) VALUES ($1,$2,$3)', [ticketId, type, detail ?? null]);
@@ -31,82 +58,178 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
           description: { type: 'string', maxLength: 5000 },
           requester_name: { type: 'string', maxLength: 200 },
           requester_contact: { type: 'string', maxLength: 200 },
+          category: { type: 'string' },
+          client_id: { type: 'string', maxLength: 100 },
+          lot_id: { type: ['string', 'null'] },
           channel: { type: 'string', enum: ['web', 'sms', 'voicemail', 'email'] },
         },
       },
     },
   }, async (req, reply) => {
-    const { rows } = await pool.query('SELECT * FROM orgs WHERE id=$1', [req.params.orgId]);
-    if (!rows.length) return reply.code(404).send({ error: 'org not found' });
-    const org = rows[0];
+    const u = await me(req);
+    if (!u) return reply.code(401).send({ error: 'login required' });
+    const org = await getOrg(req.params.orgId);
+    if (!org) return reply.code(404).send({ error: 'org not found' });
+    if (req.body.client_id) {
+      const dup = (await pool.query('SELECT * FROM tickets WHERE client_id=$1 AND user_id=$2', [req.body.client_id, u.id])).rows[0];
+      if (dup) return reply.code(200).send({ receipt: { ticket_id: dup.id, status: dup.status, respond_by: new Date(dup.due_at).toISOString(), duplicate: true } });
+    }
     const id = randomUUID();
-    const b = req.body;
+    const b = { ...req.body, title: req.body.title.trim() };
+    if (!b.title) return reply.code(400).send({ error: 'title is required' });
+    const category = b.category ?? 'Other';
+    if (!categoriesFor(org).includes(category)) return reply.code(400).send({ error: 'unknown category' });
+    const board = u.role === 'board';
+    if (b.lot_id) {
+      const lot = (await pool.query('SELECT * FROM lots WHERE id=$1 AND org_id=$2', [b.lot_id, org.id])).rows[0];
+      const mine = lot && (await pool.query('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [lot.id, u.email])).rows.length > 0;
+      if (!lot || (!board && !mine)) return reply.code(403).send({ error: 'not your lot' });
+    }
+    // Only the board can file on someone else's behalf, such as logging a phone call.
+    const channel = board ? b.channel ?? 'web' : 'web';
+    const name = (board && b.requester_name) || u.name;
+    const contact = (board && b.requester_contact) || u.email;
     const due = new Date(Date.now() + org.sla_hours * 3600 * 1000);
     await pool.query(
-      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [id, org.id, b.title, b.description ?? null, b.requester_name ?? null,
-       b.requester_contact ?? null, b.channel ?? 'web', due.toISOString()]);
-    await log(id, 'created', `via ${b.channel ?? 'web'}`);
+      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [id, org.id, b.title, b.description ?? null, name, contact, channel,
+       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null]);
+    await log(id, 'created', `via ${channel}`);
     return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), attachments: 0 } });
   });
 
-  // Upload photos/video. The receipt lists each file with a checksum as proof of arrival.
+  // Upload photos/video. The receipt lists each file with a checksum as proof of arrival. Files stream to disk under a
+  // temporary name and are only recorded once complete, so a dropped connection never leaves half a photo on a request.
+  // Sending the same file to the same request again returns the first copy, which makes retrying safe.
   app.post('/tickets/:id/attachments', async (req, reply) => {
-    const t = await pool.query('SELECT id FROM tickets WHERE id=$1', [req.params.id]);
-    if (!t.rows.length) return reply.code(404).send({ error: 'ticket not found' });
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const internal = u.role === 'board' && req.query.internal === '1';
+    const dir = join(uploadDir, t.id);
+    await mkdir(dir, { recursive: true });
+    const refuse = (statusCode, message) => Object.assign(new Error(message), { statusCode }); // thrown, so cleanup runs before the reply
     const saved = [];
+    let tmp, out;
     try {
       for await (const part of req.files()) {
-        const buf = await part.toBuffer();
-        if (part.file.truncated) return reply.code(413).send({ error: `${part.filename} exceeds ${MAX_FILE} bytes` });
-        const id = randomUUID();
-        const sha256 = createHash('sha256').update(buf).digest('hex');
-        const dir = join(uploadDir, req.params.id);
-        await mkdir(dir, { recursive: true });
-        const path = join(dir, id);
-        await writeFile(path, buf);
+        const id = randomUUID(), path = join(dir, id), sha = createHash('sha256');
+        let size = 0;
+        tmp = `${path}.part`;
+        out = createWriteStream(tmp);
+        await pipeline(part.file, async function* (src) {
+          for await (const chunk of src) { sha.update(chunk); size += chunk.length; yield chunk; }
+        }, out);
+        if (part.file.truncated) throw refuse(413, `${part.filename} is too large`);
+        if (!size) throw refuse(400, `${part.filename} arrived empty`);
+        const sha256 = sha.digest('hex');
+        const same = (await pool.query('SELECT id, filename, size, sha256 FROM attachments WHERE ticket_id=$1 AND sha256=$2 AND internal=$3', [t.id, sha256, internal])).rows[0];
+        if (same) { await rm(tmp, { force: true }); saved.push({ ...same, duplicate: true }); continue; }
+        await rename(tmp, path);
         await pool.query(
-          'INSERT INTO attachments (id, ticket_id, filename, mime, size, sha256, path) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [id, req.params.id, part.filename, part.mimetype, buf.length, sha256, path]);
-        saved.push({ id, filename: part.filename, size: buf.length, sha256 });
+          'INSERT INTO attachments (id, ticket_id, filename, mime, size, sha256, path, user_id, internal) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [id, t.id, part.filename, part.mimetype, size, sha256, path, u.id, internal]);
+        saved.push({ id, filename: part.filename, size, sha256 });
       }
     } catch (e) {
-      if (e.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: 'file too large' });
-      throw e;
+      throw e.code === 'FST_REQ_FILE_TOO_LARGE' ? refuse(413, 'file is too large') : e;
+    } finally {
+      // Wait for the file to close first: an upload rejected at once may still be opening it, and would recreate it.
+      if (out && !out.closed) await new Promise(done => out.destroy().once('close', done));
+      if (tmp) await rm(tmp, { force: true }); // already renamed when the upload succeeded
     }
     if (!saved.length) return reply.code(400).send({ error: 'no files received' });
-    await log(req.params.id, 'attachments_added', `${saved.length} file(s)`);
-    return reply.code(201).send({ receipt: { ticket_id: req.params.id, received: saved } });
+    const added = saved.filter(f => !f.duplicate).length;
+    if (added && !internal) await log(t.id, 'attachments_added', `${added} file(s)`);
+    return reply.code(201).send({ receipt: { ticket_id: t.id, received: saved } });
+  });
+
+  // The file itself, for whoever may see the request. Supports Range requests, which iPhones need to play video.
+  app.get('/tickets/:id/attachments/:fileId', async (req, reply) => {
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const f = (await pool.query('SELECT * FROM attachments WHERE id=$1 AND ticket_id=$2', [req.params.fileId, t.id])).rows[0];
+    if (!f || (f.internal && u.role !== 'board')) return reply.code(404).send({ error: 'file not found' });
+    const inline = INLINE.has(f.mime);
+    reply.header('x-content-type-options', 'nosniff').header('content-security-policy', "sandbox; default-src 'none'")
+      .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.filename).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`)
+      .type(inline ? f.mime : 'application/octet-stream');
+    return reply.sendFile(`${t.id}/${f.id}`, resolve(uploadDir), { contentType: false, cacheControl: false });
+  });
+
+  // Conversation. Internal notes are for the board and never reach the person who filed the request.
+  app.post('/tickets/:id/messages', {
+    schema: { body: { type: 'object', required: ['body'], properties: {
+      body: { type: 'string', maxLength: 5000 }, internal: { type: 'boolean' }, client_id: { type: 'string', maxLength: 100 } } } },
+  }, async (req, reply) => {
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const body = req.body.body.trim(), internal = req.body.internal === true, clientId = req.body.client_id ?? null;
+    if (!body) return reply.code(400).send({ error: 'message is empty' });
+    if (internal && u.role !== 'board') return reply.code(403).send({ error: 'board only' });
+    if (clientId) {
+      const dup = (await pool.query('SELECT id FROM messages WHERE client_id=$1 AND user_id=$2 AND ticket_id=$3', [clientId, u.id, t.id])).rows[0];
+      if (dup) return { id: dup.id, duplicate: true };
+    }
+    const { rows } = await pool.query('INSERT INTO messages (ticket_id, user_id, body, internal, client_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [t.id, u.id, body, internal, clientId]);
+    // A visible reply from the board is a response, so it also stops the overdue clock.
+    if (u.role === 'board' && !internal && t.user_id !== u.id && t.status === 'submitted') {
+      await pool.query("UPDATE tickets SET status='acknowledged' WHERE id=$1", [t.id]);
+      await log(t.id, 'status_changed', 'submitted -> acknowledged');
+    }
+    return reply.code(201).send({ id: rows[0].id });
+  });
+  app.post('/tickets/:id/read', {
+    schema: { body: { type: 'object', required: ['last_message_id'], properties: { last_message_id: { type: 'integer', minimum: 0 } } } },
+  }, async (req, reply) => {
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    await pool.query(`INSERT INTO ticket_reads (user_id, ticket_id, last_message_id) VALUES ($1,$2,$3)
+      ON CONFLICT (user_id, ticket_id) DO UPDATE SET last_message_id=EXCLUDED.last_message_id`, [u.id, t.id, req.body.last_message_id]);
+    return { ok: true };
   });
 
   app.get('/tickets/:id', async (req, reply) => {
-    const t = await pool.query('SELECT * FROM tickets WHERE id=$1', [req.params.id]);
-    if (!t.rows.length) return reply.code(404).send({ error: 'ticket not found' });
-    const a = await pool.query('SELECT id, filename, mime, size, sha256, created_at FROM attachments WHERE ticket_id=$1 ORDER BY created_at', [req.params.id]);
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const board = u.role === 'board';
+    const a = await pool.query('SELECT a.id, a.filename, a.mime, a.size, a.sha256, a.internal, a.created_at, a.user_id, w.name AS author, w.role AS author_role FROM attachments a LEFT JOIN users w ON w.id=a.user_id WHERE a.ticket_id=$1 ORDER BY a.created_at', [t.id]);
+    const m = await pool.query('SELECT m.id, m.body, m.internal, m.created_at, m.user_id, w.name AS author, w.role AS author_role FROM messages m LEFT JOIN users w ON w.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.id', [t.id]);
+    const visible = rows => rows.filter(r => board || !r.internal).map(({ user_id, ...r }) => ({ ...r, mine: user_id === u.id }));
     const e = await pool.query('SELECT type, detail, created_at FROM events WHERE ticket_id=$1 ORDER BY id', [req.params.id]);
-    return { ticket: t.rows[0], attachments: a.rows, timeline: e.rows };
+    return { ticket: t, attachments: visible(a.rows), messages: visible(m.rows), timeline: e.rows };
   });
 
-  app.get('/orgs/:orgId/tickets', async (req) => {
-    const { status } = req.query;
-    const q = status
-      ? ['SELECT * FROM tickets WHERE org_id=$1 AND status=$2 ORDER BY created_at DESC', [req.params.orgId, status]]
-      : ['SELECT * FROM tickets WHERE org_id=$1 ORDER BY created_at DESC', [req.params.orgId]];
-    return { tickets: (await pool.query(...q)).rows };
+  app.get('/orgs/:orgId/categories', async (req, reply) => {
+    const org = await getOrg(req.params.orgId);
+    return org ? { categories: categoriesFor(org) } : reply.code(404).send({ error: 'org not found' });
+  });
+
+  // Owners only ever see their own requests. The board sees all of them, or just its own with ?mine=1.
+  app.get('/orgs/:orgId/tickets', async (req, reply) => {
+    const u = await me(req);
+    if (!u) return reply.code(401).send({ error: 'login required' });
+    const { status, mine } = req.query;
+    const where = ['t.org_id=$1'], args = [req.params.orgId];
+    if (status) where.push(`t.status=$${args.push(status)}`);
+    if (u.role !== 'board' || mine === '1') where.push(`t.user_id=$${args.push(u.id)}`);
+    const { rows } = await pool.query(
+      `SELECT t.*, l.address AS lot_address FROM tickets t LEFT JOIN lots l ON l.id=t.lot_id
+       WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC`, args);
+    // Unread = a message from someone else, newer than the last one this user has seen on that request.
+    const latest = new Map(), seen = new Map();
+    const others = (await pool.query('SELECT ticket_id, internal, MAX(id) AS id FROM messages WHERE user_id<>$1 GROUP BY ticket_id, internal', [u.id])).rows;
+    for (const m of others) if (u.role === 'board' || !m.internal) latest.set(m.ticket_id, Math.max(latest.get(m.ticket_id) ?? 0, m.id));
+    for (const r of (await pool.query('SELECT * FROM ticket_reads WHERE user_id=$1', [u.id])).rows) seen.set(r.ticket_id, r.last_message_id);
+    return { tickets: rows.map(t => ({ ...t, unread: (latest.get(t.id) ?? 0) > (seen.get(t.id) ?? 0) })) };
   });
 
   app.patch('/tickets/:id', {
     schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 } } } },
   }, async (req, reply) => {
-    const t = await pool.query('SELECT * FROM tickets WHERE id=$1', [req.params.id]);
-    if (!t.rows.length) return reply.code(404).send({ error: 'ticket not found' });
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    if (u.role !== 'board') return reply.code(403).send({ error: 'board only' });
     const { status, owner } = req.body;
-    if (status && status !== t.rows[0].status) {
+    if (status && status !== t.status) {
       await pool.query('UPDATE tickets SET status=$1 WHERE id=$2', [status, req.params.id]);
-      await log(req.params.id, 'status_changed', `${t.rows[0].status} -> ${status}`);
+      await log(req.params.id, 'status_changed', `${t.status} -> ${status}`);
     }
-    if (owner !== undefined && owner !== t.rows[0].owner) {
+    if (owner !== undefined && owner !== t.owner) {
       await pool.query('UPDATE tickets SET owner=$1 WHERE id=$2', [owner, req.params.id]);
       await log(req.params.id, 'owner_assigned', owner);
     }
@@ -124,6 +247,6 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return rows.map(r => r.id);
   };
 
-  await registerGov(app, { pool, secret, googleClientId });
+  await registerGov(app, { pool, me, googleClientId });
   return app;
 }

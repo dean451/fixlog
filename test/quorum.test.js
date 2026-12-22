@@ -12,7 +12,7 @@ test('quorum shrinks on adjournment; proxies count; votes weighted', async () =>
   await pool.query("INSERT INTO orgs (id,name,kind) VALUES ('o','O','hoa')");
   for (let i = 1; i <= 4; i++) await pool.query('INSERT INTO lots (id,org_id,address) VALUES ($1,$2,$3)', [`l${i}`, 'o', `U${i}`]);
   await pool.query("INSERT INTO meetings (id,org_id,title,quorum_steps) VALUES ('m1','o','M','[75,25]')");
-  await pool.query("INSERT INTO items (id,meeting_id,title) VALUES ('i1','m1','Budget')");
+  await pool.query("INSERT INTO items (id,meeting_id,title,root_id) VALUES ('i1','m1','Budget','i1')");
   const app = await build({ pool, uploadDir: await mkdtemp(join(tmpdir(), 'u-')) });
   const user = async (email) => {
     const r = await app.inject({ method: 'POST', url: '/auth/dev', payload: { email } });
@@ -30,7 +30,7 @@ test('quorum shrinks on adjournment; proxies count; votes weighted', async () =>
   const adj = (await call(a, 'POST', '/meetings/m1/adjourn')).json();
   const m2 = adj.next_meeting_id;
   await call(a, 'POST', `/meetings/${m2}/open`);
-  await call(b, 'POST', `/meetings/${m2}/proxy`, { lot_id: 'l2', proxy_email: 'a@x.com' });
+  await call(b, 'POST', `/meetings/${m2}/proxy`, { lot_id: 'l2', proxy_email: 'a@x.com', proxy_name: 'A', signature: 'B Owner', agree: true });
   await call(a, 'POST', `/meetings/${m2}/checkin`, { lot_id: 'l1' });
   await call(a, 'POST', `/meetings/${m2}/checkin`, { lot_id: 'l2' }); // proxy
   const view = (await call(a, 'GET', `/meetings/${m2}`)).json();
