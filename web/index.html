@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixlog</title>
+<style>
+body{font:16px system-ui;max-width:640px;margin:0 auto;padding:12px;color:#1a2233}
+button,input,select,textarea{font:inherit;padding:8px;margin:2px 0}button{cursor:pointer}
+.card{border:1px solid #d5d9e0;border-radius:8px;padding:12px;margin:10px 0}
+.bar{height:14px;background:#e5e8ee;border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:#c0392b}.bar.ok i{background:#2e8b57}
+nav button{margin-right:6px}.muted{color:#667}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+</style></head><body><h2>Fixlog</h2><div id="app"></div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const $=document.getElementById('app'), ORG='hoa1';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{status:r.status});return j};
+const fail=e=>alert(e.message);
+let tab='requests',meetingId=null;
+
+async function boot(){
+  try{const me=await api('GET','/me');shell(me)}catch{loginView()}
+}
+async function loginView(){
+  const cfg=await api('GET','/config');
+  $.innerHTML=`<div class="card"><b>Sign in</b><div id="g"></div>${cfg.devLogin?`<p class="muted">Dev login (Google not configured). First user becomes board.</p>
+   <input id="em" placeholder="email"><input id="nm" placeholder="name"><button onclick="dev()">Dev login</button>`:''}</div>`;
+  if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google)return;clearInterval(t);
+    google.accounts.id.initialize({client_id:cfg.googleClientId,callback:r=>api('POST','/auth/google',{credential:r.credential}).then(boot).catch(fail)});
+    google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',size:'large'})},200)}
+}
+window.dev=()=>api('POST','/auth/dev',{email:em.value.trim().toLowerCase(),name:nm.value}).then(boot).catch(fail);
+function shell(me){
+  $.innerHTML=`<div class="row"><span>${esc(me.user.name||me.user.email)} (${me.user.role})</span><button onclick="api('POST','/auth/logout').then(boot)">Log out</button></div>
+  <nav><button onclick="go('requests')">Requests</button><button onclick="go('meetings')">Meetings</button></nav><div id="main"></div>`;
+  go(tab);
+}
+window.go=t=>{tab=t;meetingId=null;(t==='requests'?requests:meetings)()};
+const main=()=>document.getElementById('main');
+
+async function requests(){
+  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`);
+  main().innerHTML=`<div class="card"><b>New request</b><br><input id="t" placeholder="What's broken?" style="width:90%">
+   <textarea id="d" placeholder="Details" style="width:90%"></textarea><input id="f" type="file" accept="image/*,video/*" multiple capture="environment">
+   <button onclick="submitReq()">Submit</button><div id="rc"></div></div>`+
+   tickets.map(t=>`<div class="card"><b>${esc(t.title)}</b> <span class="muted">${esc(t.status)}${t.escalated_at?' · ESCALATED':''}</span><br>
+   <span class="muted">respond by ${new Date(t.due_at).toLocaleString()}</span></div>`).join('');
+}
+window.submitReq=async()=>{try{
+  const {receipt}=await api('POST',`/orgs/${ORG}/tickets`,{title:t.value,description:d.value});let n=0,msg='';
+  if(f.files.length){const fd=new FormData();for(const x of f.files)fd.append('file',x);
+    const r=await fetch(`/tickets/${receipt.ticket_id}/attachments`,{method:'POST',body:fd});const j=await r.json();
+    if(!r.ok)throw new Error(j.error);n=j.receipt.received.length;msg=j.receipt.received.map(x=>esc(x.filename)+' ✓ '+x.sha256.slice(0,8)).join('<br>')}
+  document.getElementById('rc').innerHTML=`<p>Receipt: <b>${receipt.ticket_id.slice(0,8)}</b>, ${n} file(s) received<br>${msg}</p>`;setTimeout(requests,2500)}catch(e){fail(e)}};
+
+async function meetings(){
+  const {meetings:ms}=await api('GET',`/orgs/${ORG}/meetings`);
+  main().innerHTML=ms.map(m=>`<div class="card"><b>${esc(m.title)}</b> <span class="muted">${m.status}</span>
+   <button onclick="openMeeting('${m.id}')">Open</button></div>`).join('')||'<p>No meetings.</p>';
+}
+window.openMeeting=async id=>{meetingId=id;const v=await api('GET','/meetings/'+id);const m=v.meeting,qr=v.quorum;
+  const pct=Math.min(100,Math.round(qr.present/qr.total*100));
+  main().innerHTML=`<button onclick="go('meetings')">&larr; Back</button><h3>${esc(m.title)} <span class="muted">${m.status}</span></h3>
+  <div class="card"><b>Quorum</b>: ${qr.present}/${qr.total} lots present (${pct}%), need ${qr.required_pct}% ${qr.met?'✅ met':'❌ not met'}
+   <div class="bar ${qr.met?'ok':''}"><i style="width:${pct}%"></i></div>
+   ${qr.has_next_step?`<p class="muted">If quorum fails the meeting can be adjourned to a reduced requirement.</p>`:''}</div>
+  ${v.is_board?`<div class="card row"><b>Board</b> <button onclick="act('open')">Open</button><button onclick="act('close')">Close</button><button onclick="act('adjourn')">Adjourn (no quorum)</button></div>`:''}
+  <div class="card"><b>Your lots</b>${v.lots.map(l=>`<div class="row">${esc(l.address)} <span class="muted">(${l.via})</span>
+    ${l.checked_in?'✓ checked in':`<button onclick="checkin('${l.id}')">Check in</button>`}
+    ${l.via==='owner'?`<button onclick="proxy('${l.id}')">Assign proxy</button>`:''}</div>`).join('')||'<p class="muted">No lots assigned.</p>'}</div>
+  ${v.items.map(i=>`<div class="card"><b>${esc(i.title)}</b><br>Yes ${i.tally.yes} · No ${i.tally.no} · Abstain ${i.tally.abstain} ${i.tally.yes+i.tally.no?(i.passed?'→ passing':'→ failing'):''}
+   ${v.lots.filter(l=>l.checked_in&&!i.voted_lots.includes(l.id)).map(l=>`<div class="row">${esc(l.address)}:
+    ${['yes','no','abstain'].map(c=>`<button onclick="vote('${i.id}','${l.id}','${c}')">${c}</button>`).join('')}</div>`).join('')}</div>`).join('')}`};
+const re=()=>openMeeting(meetingId);
+window.act=n=>api('POST',`/meetings/${meetingId}/${n}`).then(r=>r.next_meeting_id?openMeeting(r.next_meeting_id):re()).catch(fail);
+window.checkin=l=>api('POST',`/meetings/${meetingId}/checkin`,{lot_id:l}).then(re).catch(fail);
+window.vote=(i,l,c)=>api('POST',`/items/${i}/vote`,{lot_id:l,choice:c}).then(re).catch(fail);
+window.proxy=l=>{const e=prompt('Proxy holder email:');if(e)api('POST',`/meetings/${meetingId}/proxy`,{lot_id:l,proxy_email:e}).then(()=>alert('Proxy assigned')).catch(fail)};
+boot();
+</script></body></html>
