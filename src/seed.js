@@ -22,6 +22,11 @@ export async function seed(pool, units = 20) {
     await pool.query('INSERT INTO house_rules (id,org_id,topic,title,body,source) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), 'hoa1', topic, title, body, source]);
   for (const [title, body] of [['Trash and recycling', 'Trash goes out Monday and Thursday. Recycling goes out Tuesday.'], ['Pool', 'Open 9 AM to 10 PM. No glass by the water.']])
     await pool.query('INSERT INTO info_pages (id,org_id,title,body) VALUES ($1,$2,$3,$4)', [randomUUID(), 'hoa1', title, body]);
+  for (const [payee, purpose, cents, period, paid_by, on_sale] of [['Example Management Co.', 'Managing the community', 230000, 'month', 'dues', false], ['Example Management Co.', 'Bank draft fee', 195, 'month', 'owner', false], ['Green Lawn Service', 'Landscaping', 120000, 'month', 'dues', false], ['Example Insurance', 'Building insurance', null, 'year', 'dues', false], ['Example Management Co.', 'Transfer fee', 15000, 'once', 'owner', true]]) {
+    const c = randomUUID();
+    await pool.query('INSERT INTO costs (id,org_id,payee,purpose,amount_cents,period,paid_by,on_sale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [c, 'hoa1', payee, purpose, cents, period, paid_by, on_sale]);
+    await pool.query("INSERT INTO cost_changes (org_id,cost_id,change,payee,purpose,amount_cents,period,paid_by) VALUES ('hoa1',$1,'added',$2,$3,$4,$5,$6)", [c, payee, purpose, cents, period, paid_by]);
+  }
   if (units >= 40) for (const [lot, name, relation, phone, mail] of [['lot139', 'Alex Kim', 'Owner', '555-0142', null], ['lot140', 'Robin Vega', 'Owner', null, 'robin@example.com']])
     await pool.query('INSERT INTO people (id,lot_id,name,relation,phone,email,share_name,share_phone,share_email) VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8)', [randomUUID(), lot, name, relation, phone, mail, !!phone, !!mail]);
 }

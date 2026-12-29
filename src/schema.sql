@@ -107,3 +107,14 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS rule_text text;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS report_id text; -- the report that led to a violation. Never shown to the owner: it names who reported it
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS outcome text;   -- violations: 'fixed' or 'withdrawn'
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS on_behalf boolean NOT NULL DEFAULT false; -- the board logged it for someone else, so it is not that board member's own
+-- Everyone who gets paid, for all owners to see. amount_cents: null = not known yet, and shown that way.
+-- paid_by: 'dues' (out of the community's budget) or 'owner' (people pay it on top of their dues). period: 'month', 'year', 'use' or 'once'.
+CREATE TABLE IF NOT EXISTS costs (id text PRIMARY KEY, org_id text NOT NULL, payee text NOT NULL, purpose text NOT NULL, amount_cents integer, period text NOT NULL, paid_by text NOT NULL, on_sale boolean NOT NULL DEFAULT false, document_id text, ends_on text, notes text, removed boolean NOT NULL DEFAULT false);
+-- Every version of a cost, so a price can't go up, or disappear, quietly.
+CREATE TABLE IF NOT EXISTS cost_changes (id serial PRIMARY KEY, org_id text NOT NULL, cost_id text NOT NULL, change text NOT NULL, payee text NOT NULL, purpose text NOT NULL, amount_cents integer, period text NOT NULL, paid_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+-- When a board member opened a unit's private details, for that unit's owners to see. what: 'page', 'export' or 'resale'.
+CREATE TABLE IF NOT EXISTS lookups (id serial PRIMARY KEY, lot_id text NOT NULL, user_id text NOT NULL, what text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+-- Papers for selling a unit (see open.js). status: 'requested', 'ready' or 'cancelled'. doc: the certificate as issued; doc_hash is also in the audit log.
+CREATE TABLE IF NOT EXISTS resales (id text PRIMARY KEY, org_id text NOT NULL, lot_id text NOT NULL, user_id text NOT NULL, note text, status text NOT NULL DEFAULT 'requested', created_at timestamptz NOT NULL, due_at timestamptz NOT NULL, issued_at timestamptz, doc text, doc_hash text);
+-- The answers that are the same for every unit, kept from the last packet so the board only updates them.
+CREATE TABLE IF NOT EXISTS resale_answers (org_id text PRIMARY KEY, answers text NOT NULL);
