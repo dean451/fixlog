@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newDb } from 'pg-mem';
+import { freshPool } from '../scripts/pool-for-tests.js';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { seed } from '../src/seed.js';
 
 // Four units with unequal shares: 101 = 40%, 102 = 30%, 103 = 20%, 104 = 10%.
 async function setup() {
-  const pool = new (newDb().adapters.createPg().Pool)();
+  const pool = await freshPool();
   await pool.query(schemaSql);
   await seed(pool, 4);
   const app = await build({ pool, uploadDir: await mkdtemp(join(tmpdir(), 'b-')) });
@@ -105,7 +105,7 @@ test('co-owners share one vote', async () => {
   const { a, b, user, meeting, checkin, vote } = await setup();
   assert.equal((await a('PATCH', '/units/lot102', { owners: ['b@x.com', 'Spouse@X.com'] })).code, 200);
   const spouse = await user('spouse@x.com');
-  assert.deepEqual((await spouse('GET', '/me')).lots.map(l => l.id), ['lot102']); // no extra dev lot
+  assert.deepEqual((await spouse('GET', '/me')).communities[0].lots.map(l => l.id), ['lot102']); // no extra dev lot
   const id = await meeting();
   await a('POST', `/meetings/${id}/open`);
   for (const [who, l] of [[a, 'lot101'], [b, 'lot102'], [spouse, 'lot102']]) assert.equal((await checkin(who, id, l)).code, 200);

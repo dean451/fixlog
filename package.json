@@ -8,7 +8,13 @@
   },
   "scripts": {
     "test": "node --test",
-    "start": "node src/server.js"
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "demo": "node src/server.js --demo",
+    "db": "node scripts/db.js up",
+    "backup": "node scripts/db.js backup",
+    "restore": "node scripts/db.js restore",
+    "google": "node scripts/db.js google",
+    "test:pg": "node scripts/db.js test"
   },
   "keywords": [],
   "author": "",

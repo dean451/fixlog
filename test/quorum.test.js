@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newDb } from 'pg-mem';
+import { freshPool } from '../scripts/pool-for-tests.js';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, schemaSql } from '../src/app.js';
 
 test('quorum shrinks on adjournment; proxies count; votes weighted', async () => {
-  const pool = new (newDb().adapters.createPg().Pool)();
+  const pool = await freshPool();
   await pool.query(schemaSql);
   await pool.query("INSERT INTO orgs (id,name,kind) VALUES ('o','O','hoa')");
   for (let i = 1; i <= 4; i++) await pool.query('INSERT INTO lots (id,org_id,address) VALUES ($1,$2,$3)', [`l${i}`, 'o', `U${i}`]);

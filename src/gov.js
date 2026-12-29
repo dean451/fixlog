@@ -2,6 +2,7 @@ import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import fstatic from '@fastify/static';
 import { OAuth2Client } from 'google-auth-library';
+import { countElection, METHODS, MAX_CANDIDATES } from './election.js';
 
 const CHOICES = ['yes', 'no', 'abstain'];
 const PCT = 1e6; // lots.weight is an ownership share in millionths of a percent, so shares like 0.9615% add up exactly
@@ -26,14 +27,17 @@ function quorumStepsError(steps) {
   if (steps.some((s, i) => i > 0 && s >= steps[i - 1])) return 'each quorum step must be lower than the one before it';
   return null;
 }
+const sameName = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const text = (s, max) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= max;
 const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^[^\s@]+@[^\s@]+$/.test(e) && e.length <= 200 ? e : null; };
 // undefined = not a valid date, null = none given
 const date = (s) => { if (s === undefined || s === null || s === '') return null; const d = new Date(s); return typeof s === 'string' && !isNaN(d) ? d.toISOString() : undefined; };
 
-export async function registerGov(app, { pool, me, googleClientId }) {
+export async function registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle }) {
   const devMode = !googleClientId && process.env.NODE_ENV !== 'production';
-  await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false });
+  await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false,
+    // Google's sign-in button needs to know which site it is on, and may open a popup that reports back here.
+    setHeaders: (reply, path) => { if (path.endsWith('index.html')) reply.header('referrer-policy', 'no-referrer-when-downgrade').header('cross-origin-opener-policy', 'same-origin-allow-popups'); } });
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (r, c, e) => r.code(c).send({ error: e });
@@ -49,7 +53,7 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   };
   const appendAudit = async (type, detail) => {
     const last = await one('SELECT hash FROM audit ORDER BY id DESC LIMIT 1');
-    const body = JSON.stringify(detail);
+    const body = JSON.stringify({ ...detail, at: new Date().toISOString() }); // inside the hashed text, so the time can't be edited either
     const hash = createHash('sha256').update((last?.hash ?? '') + type + body).digest('hex');
     await pool.query('INSERT INTO audit (prev_hash,hash,type,detail) VALUES ($1,$2,$3,$4)', [last?.hash ?? null, hash, type, body]);
   };
@@ -63,19 +67,23 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     return run;
   };
 
-  async function login(reply, address, name) {
+  // Demo only: the first person to sign in runs the demo community, and everyone gets a free unit there, so there is
+  // something to try. In a real community the board links people to units and names the next board.
+  async function joinDemo(address, lead = true) {
+    if (lead) for (const o of await q('SELECT id FROM orgs WHERE created_by IS NULL'))
+      if (!(await one('SELECT email FROM org_board WHERE org_id=$1 LIMIT 1', [o.id]))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, address]);
+    if (await one('SELECT lot_id FROM lot_owners WHERE email=$1', [address])) return;
+    const taken = new Set((await q('SELECT lot_id FROM lot_owners')).map(r => r.lot_id));
+    const lot = (await q('SELECT l.id FROM lots l JOIN orgs o ON o.id=l.org_id WHERE o.created_by IS NULL ORDER BY l.id')).find(l => !taken.has(l.id));
+    if (lot) await pool.query('INSERT INTO lot_owners (lot_id,email) VALUES ($1,$2)', [lot.id, address]);
+  }
+  async function login(reply, address, name, join = joinDemo) {
     let u = await one('SELECT * FROM users WHERE email=$1', [address]);
     if (!u) {
-      const first = !(await one('SELECT id FROM users LIMIT 1'));
-      const id = randomUUID();
-      await pool.query('INSERT INTO users (id,email,name,role) VALUES ($1,$2,$3,$4)', [id, address, name, first ? 'board' : 'owner']);
-      // Dev only: hand out a free lot so there is something to try. Real owners are linked to units by the board.
-      if (devMode && !(await one('SELECT lot_id FROM lot_owners WHERE email=$1', [address]))) {
-        const taken = new Set((await q('SELECT lot_id FROM lot_owners')).map(r => r.lot_id));
-        const lot = (await q('SELECT id FROM lots ORDER BY id')).find(l => !taken.has(l.id));
-        if (lot) await pool.query('INSERT INTO lot_owners (lot_id,email) VALUES ($1,$2)', [lot.id, address]);
-      }
-      u = await one('SELECT * FROM users WHERE id=$1', [id]);
+      // Two first sign-ins at once must not make two accounts.
+      const added = await q('INSERT INTO users (id,email,name) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING RETURNING id', [randomUUID(), address, name]);
+      if (demo && added.length) await join(address);
+      u = await one('SELECT * FROM users WHERE email=$1', [address]);
     }
     reply.setCookie('sid', u.id, { signed: true, httpOnly: true, path: '/', sameSite: 'lax' });
     return u;
@@ -83,26 +91,39 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   const ownedLots = (u) => q('SELECT l.* FROM lots l JOIN lot_owners o ON o.lot_id=l.id WHERE o.email=$1 ORDER BY l.address', [u.email]);
   const owns = async (u, lotId) => !!(await one('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [lotId, u.email]));
 
-  app.get('/config', async () => ({ googleClientId: googleClientId ?? null, devLogin: devMode }));
+  app.get('/config', async () => ({ googleClientId: googleClientId ?? null, devLogin: devMode, demo }));
+  // Checks Google's signature, that the token was made for this app, and that it has not expired.
+  const google = new OAuth2Client(googleClientId);
+  const verify = verifyGoogle ?? (async (idToken) => (await google.verifyIdToken({ idToken, audience: googleClientId })).getPayload());
   app.post('/auth/google', async (req, reply) => {
     if (!googleClientId) return bad(reply, 400, 'Google login not configured');
-    const t = await new OAuth2Client(googleClientId).verifyIdToken({ idToken: req.body.credential, audience: googleClientId });
-    const p = t.getPayload();
+    if (typeof req.body?.credential !== 'string') return bad(reply, 400, 'credential is required');
+    let p;
+    try { p = await verify(req.body.credential); }
+    catch (e) { req.log.warn({ reason: e.message.slice(0, 200) }, 'Google sign-in refused'); return bad(reply, 401, 'Google sign-in did not work. Please try again.'); }
     // Units and proxies are tied to email addresses, so an unverified address must never get in.
     if (!p.email || !p.email_verified) return bad(reply, 403, 'your Google email address is not verified');
     return login(reply, p.email.toLowerCase(), p.name ?? p.email);
   });
   app.post('/auth/dev', async (req, reply) => {
     if (!devMode) return bad(reply, 404, 'dev login disabled');
+    // One tap to look around: 'board' always runs the demo community, 'owner' never does.
+    const trying = req.body?.try;
+    if (demo && (trying === 'board' || trying === 'owner')) {
+      const u = await login(reply, `${trying}@example.com`, `Demo ${trying}`, (a) => joinDemo(a, false));
+      if (trying === 'board') for (const o of await q('SELECT id FROM orgs WHERE created_by IS NULL'))
+        if (!(await one('SELECT email FROM org_board WHERE org_id=$1 AND email=$2', [o.id, u.email]))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, u.email]);
+      return u;
+    }
     const address = email(req.body?.email);
     if (!address) return bad(reply, 400, 'a valid email is required');
     return login(reply, address, req.body.name || address);
   });
-  app.post('/auth/logout', async (req, reply) => { reply.clearCookie('sid', { path: '/' }); return { ok: true }; });
+  app.post('/auth/logout', async (req, reply) => { reply.clearCookie('sid', { path: '/' }).clearCookie('view', { path: '/' }); return { ok: true }; });
   app.get('/me', async (req, reply) => {
     const u = await me(req);
     if (!u) return bad(reply, 401, 'login required');
-    return { user: u, lots: await ownedLots(u) };
+    return { user: u, communities: await communitiesOf(req, u), can_create: await canCreate() };
   });
 
   // Quorum: ownership share of checked-in lots (own or by proxy) vs. the requirement for the current step.
@@ -123,17 +144,53 @@ export async function registerGov(app, { pool, me, googleClientId }) {
       has_next_step: m.step + 1 < steps,
     };
   }
+  // ---- Ballots. A yes/no item takes 'yes', 'no' or 'abstain'. An election takes 'abstain' or a list of candidate ids: in
+  // order of preference for ranked choice, or up to one per seat for most-votes-wins.
+  const rootsOf = async (items) => { const all = await q("SELECT * FROM candidates ORDER BY name, id"); return new Map(items.filter(i => i.kind === 'election').map(i => [i.root_id, all.filter(c => c.root_id === i.root_id)])); };
+  // Items with the people standing, which is what checking a ballot needs.
+  async function ballotItems(meetingId) {
+    const items = await q('SELECT * FROM items WHERE meeting_id=$1 ORDER BY ord, title', [meetingId]), roots = await rootsOf(items);
+    return items.map(i => ({ ...i, standing: (roots.get(i.root_id) ?? []).filter(c => c.status === 'standing') }));
+  }
+  // The ballot in the form it is stored and compared in, or null if it isn't a valid one for this item.
+  function cleanChoice(item, c) {
+    if (item.kind !== 'election') return CHOICES.includes(c) ? c : null;
+    if (c === 'abstain') return c;
+    if (!Array.isArray(c) || !c.length || new Set(c).size !== c.length || !c.every(id => item.standing.some(x => x.id === id))) return null;
+    if (item.method === 'plurality' && c.length > item.seats) return null;
+    return JSON.stringify(item.method === 'plurality' ? [...c].sort() : c);
+  }
+  // What the owner's proxy says for this item, or null if the holder decides. Anyone no longer standing is skipped, and
+  // the rest move up. LEGAL: that is how a ranked ballot is normally read, but the proxy form should say so.
+  function toldFor(proxy, item) {
+    const t = proxy?.instructions[item.root_id];
+    if (!t || item.kind !== 'election' || t === 'abstain') return t ?? null;
+    return cleanChoice(item, t.filter(id => item.standing.some(c => c.id === id)));
+  }
+  const names = (item, choice) => !choice ? null : item.kind !== 'election' || choice === 'abstain' ? choice : choice.map(id => item.standing.find(c => c.id === id).name);
+  // For the signed text of a proxy: names, not ids, so the document can be read on its own.
+  const proxyItems = (items, scope, ins) => scope === 'quorum' ? [] : items.map(i => ({ title: i.title, choice: names(i, ins[i.root_id]), ...(i.kind === 'election' ? { method: i.method } : {}) }));
+
+  async function countItem(item, valid) {
+    const votes = await q('SELECT v.choice, l.weight FROM votes v JOIN lots l ON l.id=v.lot_id WHERE v.item_id=$1', [item.id]);
+    const cands = item.standing.map(c => c.id), ballots = votes.filter(v => v.choice !== 'abstain').map(v => ({ weight: v.weight, picks: JSON.parse(v.choice) }));
+    return { valid, ballots: ballots.length, abstained: votes.length - ballots.length, weight: ballots.reduce((s, b) => s + b.weight, 0),
+      ...countElection({ method: item.method, seats: item.seats, candidates: cands, ballots }) };
+  }
   async function results(m) {
     const qr = await quorum(m);
-    const items = await q('SELECT * FROM items WHERE meeting_id=$1 ORDER BY ord, title', [m.id]);
+    const items = await q('SELECT * FROM items WHERE meeting_id=$1 ORDER BY ord, title', [m.id]), roots = await rootsOf(items);
     for (const i of items) {
       const votes = await q('SELECT v.choice, v.lot_id, v.source, l.weight FROM votes v JOIN lots l ON l.id=v.lot_id WHERE v.item_id=$1', [i.id]);
+      i.voted_lots = votes.map(v => v.lot_id);
+      i.online_votes = votes.filter(v => v.source === 'online').length;
+      // An election shows no numbers until voting on it has ended, to the board included. A running count sways people who
+      // have not voted yet, and watching it move gives away how each unit voted.
+      if (i.kind === 'election') { i.candidates = roots.get(i.root_id); i.result = i.result ? JSON.parse(i.result) : null; continue; }
       i.tally = { yes: 0, no: 0, abstain: 0 };
       i.units = { yes: 0, no: 0, abstain: 0 };
       for (const v of votes) { i.tally[v.choice] += v.weight; i.units[v.choice]++; }
       i.passed = qr.met && RULES[i.rule](i.tally.yes, qr.present, qr.total);
-      i.voted_lots = votes.map(v => v.lot_id);
-      i.online_votes = votes.filter(v => v.source === 'online').length;
     }
     return { quorum: qr, items, online_voting: (await one('SELECT online_voting FROM orgs WHERE id=$1', [m.org_id])).online_voting };
   }
@@ -146,7 +203,7 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   }
   // Live proxies that cover this meeting.
   // LEGAL (Texas): a proxy given for a meeting carries over to its adjourned continuations, as the signed text says.
-  // Expiry follows Business Organizations Code 22.160(c): 11 months unless the proxy says otherwise.
+  // Expiry is a setting. The default follows Business Organizations Code 22.160(c): 11 months unless the proxy says otherwise.
   async function liveProxies(m) {
     const covered = await lineage(m), now = Date.now();
     return (await q('SELECT p.*, l.address, l.weight FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE p.revoked=false'))
@@ -182,22 +239,20 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     return [...own, ...held].map(l => ({ ...l, checked_in: ci.has(l.id), owner_here: ci.get(l.id) === 'owner', blocked: org.require_current && !l.good_standing }));
   }
   async function ctx(req, reply) {
-    const u = await me(req);
-    if (!u) { bad(reply, 401, 'login required'); return {}; }
+    if (!(await me(req))) { bad(reply, 401, 'login required'); return {}; }
     const m = await one('SELECT * FROM meetings WHERE id=$1', [req.params.id]);
-    if (!m) { bad(reply, 404, 'meeting not found'); return {}; }
+    const u = m && await me(req, m.org_id);
+    if (!u?.role) { bad(reply, 404, 'meeting not found'); return {}; }
     return { u, m };
   }
 
   app.get('/orgs/:orgId/meetings', async (req, reply) => {
-    if (!(await me(req))) return bad(reply, 401, 'login required');
+    if (!(await access(req, reply, req.params.orgId, ['board', 'owner', 'proxy']))) return;
     return { meetings: await q('SELECT id, org_id, title, status, starts_at, parent_id FROM meetings WHERE org_id=$1 ORDER BY id', [req.params.orgId]) };
   });
   app.post('/orgs/:orgId/meetings', async (req, reply) => {
-    const u = await me(req);
-    if (u?.role !== 'board') return bad(reply, 403, 'board only');
+    const u = await boardOnly(req, reply); if (!u) return;
     const org = await one('SELECT * FROM orgs WHERE id=$1', [req.params.orgId]);
-    if (!org) return bad(reply, 404, 'org not found');
     const { title, quorum_steps = JSON.parse(org.quorum_steps), items = [] } = req.body ?? {};
     if (!text(title, 200)) return bad(reply, 400, 'title is required (200 characters at most)');
     const stepsError = quorumStepsError(quorum_steps);
@@ -205,31 +260,57 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const startsAt = date(req.body.starts_at);
     if (startsAt === undefined) return bad(reply, 400, 'starts_at is not a valid date');
     if (!Array.isArray(items)) return bad(reply, 400, 'items must be a list');
-    const agenda = items.map(i => typeof i === 'string' ? { title: i, rule: 'present' } : { title: i?.title, rule: i?.rule ?? 'present' });
+    const agenda = items.map(i => typeof i === 'string' ? { title: i, rule: 'present', kind: 'motion' }
+      : { title: i?.title, rule: i?.rule ?? 'present', kind: i?.kind ?? 'motion', ...(i?.kind === 'election' ? { method: i.method, seats: i.seats, candidates: i.candidates ?? [] } : {}) });
     if (agenda.length > 50 || !agenda.every(i => text(i.title, 300) && Object.hasOwn(RULES, i.rule))) return bad(reply, 400, 'items must be up to 50 agenda items of 1 to 300 characters, each with a known rule');
+    // LEGAL: the counting method is fixed here, before anyone is nominated, so it can't be chosen to suit a candidate.
+    for (const i of agenda) {
+      if (!['motion', 'election'].includes(i.kind)) return bad(reply, 400, 'an item is a motion or an election');
+      if (i.kind !== 'election') continue;
+      if (!METHODS.includes(i.method)) return bad(reply, 400, 'choose how the election is counted');
+      if (!Number.isInteger(i.seats) || i.seats < 1 || i.seats > MAX_CANDIDATES) return bad(reply, 400, `an election fills 1 to ${MAX_CANDIDATES} seats`);
+      if (i.method === 'ranked' && i.seats !== 1) return bad(reply, 400, 'ranked choice fills one seat: use most votes wins for several');
+      if (!Array.isArray(i.candidates) || i.candidates.length > MAX_CANDIDATES || !i.candidates.every(n => text(n, 100)) || new Set(i.candidates.map(sameName)).size !== i.candidates.length) return bad(reply, 400, `list up to ${MAX_CANDIDATES} candidates, each once`);
+    }
     // LEGAL (Texas): creating a meeting here does not send notice. Owners' meetings have notice periods, delivery methods
     // and required content set by statute and the bylaws, and items left off the notice may not be open to a vote.
     const id = randomUUID();
     await pool.query('INSERT INTO meetings (id,org_id,title,quorum_steps,starts_at) VALUES ($1,$2,$3,$4,$5)', [id, req.params.orgId, title.trim(), JSON.stringify(quorum_steps), startsAt]);
     for (const [n, i] of agenda.entries()) {
       const itemId = randomUUID();
-      await pool.query('INSERT INTO items (id,meeting_id,title,ord,rule,root_id) VALUES ($1,$2,$3,$4,$5,$6)', [itemId, id, i.title.trim(), n, i.rule, itemId]);
+      await pool.query('INSERT INTO items (id,meeting_id,title,ord,rule,root_id,kind,method,seats) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [itemId, id, i.title.trim(), n, i.rule, itemId, i.kind, i.method ?? null, i.seats ?? null]);
+      for (const name of i.candidates ?? []) await pool.query("INSERT INTO candidates (id,root_id,name,added_by,status) VALUES ($1,$2,$3,$4,'standing')", [randomUUID(), itemId, name.trim(), u.id]);
     }
     await audit('meeting_created', { id, by: u.id });
     return reply.code(201).send({ id });
   });
 
-  app.get('/meetings/:id', async (req, reply) => {
-    const { u, m } = await ctx(req, reply); if (!u) return;
+  // Everything one person may see about a meeting.
+  async function meetingView(u, m) {
     const org = await one('SELECT * FROM orgs WHERE id=$1', [m.org_id]), isBoard = u.role === 'board';
     const { final, ...meeting } = m;
     // A finished meeting shows the results saved when it ended, so later changes to shares or owners can't rewrite them.
     const { quorum: qr, items, online_voting } = final ? JSON.parse(final) : await results(m);
+    for (const i of items) if (i.candidates) i.candidates = i.candidates
+      .filter(c => c.status !== 'proposed' || isBoard || c.added_by === u.id) // a name nobody has confirmed yet is not announced
+      .map(c => ({ id: c.id, name: c.name, statement: c.statement, status: c.status, reason: c.reason, is_me: c.user_id === u.id }));
     return {
-      meeting, quorum: qr, items, online_voting, lots: await actable(u, m), association: org.name, proxy_closed: proxyClosed(m, org),
-      is_board: isBoard, can_simulate: devMode && isBoard,
+      meeting, quorum: qr, items, online_voting, can_nominate: ['board', 'owner'].includes(u.role), lots: await actable(u, m), association: org.name, proxy_closed: proxyClosed(m, org), proxy_months: org.proxy_months,
+      is_board: isBoard, can_simulate: demo && isBoard,
       proxies: isBoard ? (await liveProxies(m)).map(brief).sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true })) : null,
     };
+  }
+  app.get('/meetings/:id', async (req, reply) => {
+    const { u, m } = await ctx(req, reply); if (!u) return;
+    return meetingView(u, m);
+  });
+  // The same view for every meeting, for the pages that gather votes and proxies in one place. Adjourned meetings are left
+  // out: their items and proxies carry on in the meeting that continues them.
+  app.get('/orgs/:orgId/voting', async (req, reply) => {
+    const u = await access(req, reply, req.params.orgId, ['board', 'owner', 'proxy']); if (!u) return;
+    const meetings = [];
+    for (const m of await q("SELECT * FROM meetings WHERE org_id=$1 AND status<>'adjourned' ORDER BY starts_at, id", [req.params.orgId])) meetings.push(await meetingView(u, m));
+    return { meetings };
   });
   app.post('/meetings/:id/checkin', oneAtATime(async (req, reply) => {
     const { u, m } = await ctx(req, reply); if (!u) return;
@@ -247,7 +328,7 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   }));
 
   const instructionsOk = (ins, scope, items) => ins !== null && typeof ins === 'object' && !Array.isArray(ins)
-    && Object.entries(ins).every(([k, v]) => CHOICES.includes(v) && items.some(i => i.root_id === k))
+    && Object.entries(ins).every(([k, v]) => items.some(i => i.root_id === k && cleanChoice(i, v)))
     && !(scope === 'quorum' && Object.keys(ins).length);
 
   // An owner signs a proxy. The exact text they agreed to is stored with a fingerprint that also goes in the audit log.
@@ -268,15 +349,15 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     if (!text(b.signature, 200) || b.agree !== true) return bad(reply, 400, 'type your full name and tick the box to sign');
     const scope = b.scope ?? 'full', instructions = b.instructions ?? {};
     if (!['full', 'quorum'].includes(scope)) return bad(reply, 400, 'unknown scope');
-    const items = await q('SELECT * FROM items WHERE meeting_id=$1 ORDER BY ord, title', [m.id]);
+    const items = await ballotItems(m.id);
     if (!instructionsOk(instructions, scope, items)) return bad(reply, 400, 'bad voting instructions');
 
     const id = randomUUID(), signed = new Date(), expires = new Date(signed);
-    expires.setMonth(expires.getMonth() + 11);
+    expires.setMonth(expires.getMonth() + org.proxy_months);
     const doc = JSON.stringify({
       id, association: org.name, unit: lot.address, owner: b.signature.trim(), owner_email: u.email,
       holder: b.proxy_name.trim(), holder_email: holder, meeting: m.title, meeting_starts: m.starts_at ? new Date(m.starts_at).toISOString() : null, scope,
-      items: scope === 'quorum' ? [] : items.map(i => ({ title: i.title, choice: instructions[i.root_id] ?? null })),
+      items: proxyItems(items, scope, instructions),
       signed_at: signed.toISOString(), expires_at: expires.toISOString(),
     });
     const hash = createHash('sha256').update(doc).digest('hex');
@@ -289,9 +370,9 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   });
   // For the unit's owners, the person named, and the board (as the Secretary's file). Everyone else gets a plain 404.
   app.get('/proxies/:id', async (req, reply) => {
-    const u = await me(req);
-    if (!u) return bad(reply, 401, 'login required');
-    const p = await one('SELECT * FROM proxies WHERE id=$1', [req.params.id]);
+    if (!(await me(req))) return bad(reply, 401, 'login required');
+    const p = await one('SELECT p.*, l.org_id FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE p.id=$1', [req.params.id]);
+    const u = await me(req, p?.org_id);
     const mine = p && await owns(u, p.lot_id);
     if (!p || !(mine || p.proxy_email === u.email || u.role === 'board')) return bad(reply, 404, 'proxy not found');
     const m = await one('SELECT status FROM meetings WHERE id=$1', [p.meeting_id]);
@@ -332,7 +413,7 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const votes = await q('SELECT v.item_id, v.lot_id, v.source FROM votes v JOIN items i ON i.id=v.item_id WHERE i.meeting_id=$1', [m.id]);
     const lots = await q('SELECT * FROM lots WHERE org_id=$1', [m.org_id]);
     return { meeting, quorum: await quorum(m), online_voting: org.online_voting, proxy_closed: proxyClosed(m, org),
-      items: await q('SELECT id, title, root_id FROM items WHERE meeting_id=$1 ORDER BY ord, title', [m.id]),
+      items: (await ballotItems(m.id)).map(i => ({ id: i.id, title: i.title, root_id: i.root_id, kind: i.kind, method: i.method, seats: i.seats, counted: !!i.result, candidates: i.standing.map(c => ({ id: c.id, name: c.name, status: c.status })) })),
       units: lots.sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true })).map(l => {
         const seat = seats.find(s => s.lot_id === l.id), p = live.find(x => x.lot_id === l.id);
         // Which items a unit has voted on, never how.
@@ -371,12 +452,12 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const signed = /^\d{4}-\d\d-\d\d$/.test(b.signed_on ?? '') ? new Date(`${b.signed_on}T12:00:00Z`) : null;
     if (!signed || isNaN(signed)) return bad(reply, 400, 'enter the date on the proxy');
     const expires = new Date(signed);
-    expires.setMonth(expires.getMonth() + 11);
+    expires.setMonth(expires.getMonth() + org.proxy_months);
     if (signed > Date.now() + 864e5) return bad(reply, 400, 'the date on the proxy is in the future');
-    if (expires <= Date.now()) return bad(reply, 409, 'this proxy is more than 11 months old, so it has expired');
+    if (expires <= Date.now()) return bad(reply, 409, `this proxy is more than ${org.proxy_months} months old, so it has expired`);
     const scope = b.scope ?? 'full', instructions = b.instructions ?? {};
     if (!['full', 'quorum'].includes(scope)) return bad(reply, 400, 'unknown scope');
-    const items = await q('SELECT * FROM items WHERE meeting_id=$1 ORDER BY ord, title', [m.id]);
+    const items = await ballotItems(m.id);
     if (!instructionsOk(instructions, scope, items)) return bad(reply, 400, 'bad voting instructions');
     // The latest proxy is the one that counts, and paper carries only a date, so a person has to decide.
     if (proxy && b.replace !== true) return bad(reply, 409, `${proxy.proxy_name} already holds a proxy for this unit: confirm that this one is newer`);
@@ -384,7 +465,7 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const doc = JSON.stringify({
       id, source: 'paper', association: org.name, unit: lot.address, owner: b.signature.trim(), owner_email: null, holder: b.proxy_name.trim(), holder_email: holder || null,
       meeting: m.title, meeting_starts: m.starts_at ? new Date(m.starts_at).toISOString() : null, scope,
-      items: scope === 'quorum' ? [] : items.map(i => ({ title: i.title, choice: instructions[i.root_id] ?? null })),
+      items: proxyItems(items, scope, instructions),
       signed_on: b.signed_on, entered_by: u.name || u.email, entered_at: new Date().toISOString(), expires_at: expires.toISOString(),
     });
     const hash = createHash('sha256').update(doc).digest('hex');
@@ -406,25 +487,29 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     if (!(await quorum(m)).met) return bad(reply, 409, 'no quorum: voting is blocked');
     if (!seat) return bad(reply, 409, 'check this unit in first');
     if (org.require_current && !lot.good_standing) return bad(reply, 403, 'this unit is behind on assessments, so it cannot vote');
-    const items = await q('SELECT * FROM items WHERE meeting_id=$1', [m.id]), marks = Object.entries(b.votes && typeof b.votes === 'object' ? b.votes : {});
-    if (!marks.length || !marks.every(([id, c]) => CHOICES.includes(c) && items.some(i => i.id === id))) return bad(reply, 400, 'mark at least one item');
+    const items = await ballotItems(m.id);
+    const marks = Object.entries(b.votes && typeof b.votes === 'object' ? b.votes : {}).map(([id, c]) => { const item = items.find(i => i.id === id); return [id, item && cleanChoice(item, c), item]; });
+    if (!marks.length) return bad(reply, 400, 'mark at least one item');
+    if (!marks.every(([, c]) => c)) return bad(reply, 400, 'that is not a valid ballot for one of the items');
     const byProxy = seat.method === 'proxy';
     if (byProxy && proxy?.scope === 'quorum') return bad(reply, 403, 'this proxy counts toward quorum only');
-    for (const [id, choice] of marks) {
-      const item = items.find(i => i.id === id), told = byProxy && proxy?.instructions[item.root_id];
+    for (const [id, choice, item] of marks) {
+      const told = byProxy && toldFor(proxy, item);
+      if (item.result) return bad(reply, 409, `voting on "${item.title}" has ended`);
       if (votes.some(v => v.item_id === id)) return bad(reply, 409, `this unit has already voted on "${item.title}"`);
-      if (told && told !== choice) return bad(reply, 409, `the owner's proxy says to vote ${told} on "${item.title}"`);
+      if (told && told !== choice) return bad(reply, 409, item.kind === 'election' ? `that is not how the owner's proxy says to vote on "${item.title}"` : `the owner's proxy says to vote ${told} on "${item.title}"`);
     }
     const args = [lot.id, u.id, byProxy];
     const rows = marks.map(([id, c]) => `($${args.push(id)},$1,$${args.push(c)},$2,$3,'desk')`);
     await pool.query(`INSERT INTO votes (item_id,lot_id,choice,cast_by,via_proxy,source) VALUES ${rows.join(',')}`, args);
-    await audit('ballot_entered', { meeting: m.id, lot: lot.id, votes: Object.fromEntries(marks), by: u.id, via: seat.method, proxy: byProxy ? proxy?.id : undefined });
+    await audit('ballot_entered', { meeting: m.id, lot: lot.id, votes: Object.fromEntries(marks.map(([id, c]) => [id, c])), by: u.id, via: seat.method, proxy: byProxy ? proxy?.id : undefined });
     return { recorded: marks.length };
   });
   // Fixes a typing mistake. Only ballots typed in at the desk can be taken back, never a vote someone cast themselves.
   desk('post', '/vote/undo', async ({ u, m, lot, reply, votes }) => {
-    const mine = votes.filter(v => v.source === 'desk');
-    if (!mine.length) return bad(reply, 409, 'no desk ballot for this unit');
+    const counted = new Set((await ballotItems(m.id)).filter(i => i.result).map(i => i.id));
+    const mine = votes.filter(v => v.source === 'desk' && !counted.has(v.item_id));
+    if (!mine.length) return bad(reply, 409, votes.some(v => v.source === 'desk') ? 'those votes have been counted, so they stay' : 'no desk ballot for this unit');
     for (const v of mine) await pool.query("DELETE FROM votes WHERE item_id=$1 AND lot_id=$2 AND source='desk'", [v.item_id, lot.id]);
     await audit('ballot_removed', { meeting: m.id, lot: lot.id, votes: Object.fromEntries(mine.map(v => [v.item_id, v.choice])), by: u.id });
     return { removed: mine.length };
@@ -439,8 +524,10 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const item = await one('SELECT * FROM items WHERE id=$1', [req.params.id]);
     if (!item) return bad(reply, 404, 'item not found');
     const m = await one('SELECT * FROM meetings WHERE id=$1', [item.meeting_id]);
-    const { lot_id, choice } = req.body ?? {};
-    if (!CHOICES.includes(choice)) return bad(reply, 400, 'bad choice');
+    const { lot_id } = req.body ?? {}, full = (await ballotItems(m.id)).find(i => i.id === item.id);
+    const choice = cleanChoice(full, req.body?.choice);
+    if (!choice) return bad(reply, 400, 'bad choice');
+    if (full.result) return bad(reply, 409, 'voting on this has ended');
     if (m.status !== 'open') return bad(reply, 409, 'meeting is not open');
     if ((await one('SELECT online_voting FROM orgs WHERE id=$1', [m.org_id])).online_voting === 'off') return bad(reply, 409, 'online voting is turned off');
     if (!(await quorum(m)).met) return bad(reply, 409, 'no quorum: voting is blocked');
@@ -450,17 +537,101 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     if (!lot.checked_in) return bad(reply, 409, 'lot is not checked in');
     if (lot.proxy && lot.owner_here) return bad(reply, 409, 'the owner is at the meeting, so your proxy is not in use');
     if (lot.proxy?.scope === 'quorum') return bad(reply, 403, 'this proxy counts toward quorum only');
-    const told = lot.proxy?.instructions[item.root_id];
-    if (told && told !== choice) return bad(reply, 409, `the owner instructed you to vote ${told}`);
+    const told = toldFor(lot.proxy, full);
+    if (told && told !== choice) return bad(reply, 409, item.kind === 'election' ? 'that is not how the owner instructed you to vote' : `the owner instructed you to vote ${told}`);
     if (await one('SELECT 1 FROM votes WHERE item_id=$1 AND lot_id=$2', [item.id, lot.id])) return bad(reply, 409, 'lot already voted');
     await pool.query('INSERT INTO votes (item_id,lot_id,choice,cast_by,via_proxy) VALUES ($1,$2,$3,$4,$5)', [item.id, lot.id, choice, u.id, lot.via === 'proxy']);
-    await audit('vote', { item: item.id, lot: lot.id, choice, by: u.id, via: lot.via, proxy: lot.proxy?.id });
+    await audit('vote', { meeting: m.id, item: item.id, lot: lot.id, choice, by: u.id, via: lot.via, proxy: lot.proxy?.id });
     return { ok: true };
   }));
 
-  // Dev only: check in random lots so quorum can be tested without a login per lot. The route does not exist when Google
-  // login or production mode is on. These check-ins are marked 'simulated' and never cast votes.
-  if (devMode) app.post('/dev/meetings/:id/simulate', async (req, reply) => {
+  // ---- Elections. Who is standing can change until the first ballot is cast, and then it holds still.
+  // LEGAL: Fixlog does not check who may serve. Many bylaws want directors to own a unit, limit terms, or set a deadline
+  // for nominations. The board has to check that, and anyone it takes off the ballot is shown with the reason.
+  // LEGAL: ballots are not secret from the database. Other people never see how a unit voted, but the record exists, since
+  // that is what makes a recount possible. If the bylaws call for secret ballots, use paper and enter only the outcome.
+  const election = (method, path, table, fn) => app[method](path, oneAtATime(async (req, reply) => {
+    if (!(await me(req))) return bad(reply, 401, 'login required');
+    const cand = table === 'candidates' ? await one('SELECT * FROM candidates WHERE id=$1', [req.params.id]) : null;
+    // The newest copy of the item: an adjournment makes another one with the same root.
+    const copies = cand ? await q('SELECT i.*, m.status, m.org_id, m.step FROM items i JOIN meetings m ON m.id=i.meeting_id WHERE i.root_id=$1', [cand.root_id])
+      : table === 'items' ? await q("SELECT i.*, m.status, m.org_id, m.step FROM items i JOIN meetings m ON m.id=i.meeting_id WHERE i.id=$1 AND i.kind='election'", [req.params.id]) : [];
+    const item = copies.sort((a, b) => b.step - a.step)[0], u = item && await me(req, item.org_id);
+    if (!['board', 'owner'].includes(u?.role)) return bad(reply, 404, 'election not found');
+    if (!['scheduled', 'open'].includes(item.status)) return bad(reply, 409, `meeting is ${item.status}`);
+    const board = u.role === 'board', locked = item.result || await one('SELECT v.item_id FROM votes v JOIN items i ON i.id=v.item_id WHERE i.root_id=$1 LIMIT 1', [item.root_id]);
+    return fn({ u, board, item, cand, reply, b: req.body ?? {}, locked: locked ? 'voting has started, so the candidates cannot change' : null,
+      log: (type, name) => audit(type, { meeting: item.meeting_id, item: item.id, title: name, by: u.id }) });
+  }));
+  election('post', '/items/:id/candidates', 'items', async ({ u, board, item, reply, b, locked, log }) => {
+    if (locked) return bad(reply, 409, locked);
+    // Once the meeting is open, nominations from the floor go through the board.
+    if (!board && (!item.nominations_open || item.status !== 'scheduled')) return bad(reply, 409, 'nominations are closed');
+    if (!text(b.name, 100)) return bad(reply, 400, 'enter the name to put on the ballot');
+    if (b.statement !== undefined && b.statement !== '' && !text(b.statement, 2000)) return bad(reply, 400, 'a statement can be 2,000 characters at most');
+    const all = (await q('SELECT * FROM candidates WHERE root_id=$1', [item.root_id])).filter(c => c.status !== 'removed');
+    if (all.length >= MAX_CANDIDATES) return bad(reply, 409, `an election can have ${MAX_CANDIDATES} candidates at most`);
+    if (all.some(c => sameName(c.name) === sameName(b.name))) return bad(reply, 409, 'that person has already been nominated');
+    const self = b.self === true;
+    if (self && all.some(c => c.user_id === u.id)) return bad(reply, 409, 'you are already standing');
+    const id = randomUUID(), status = self || board ? 'standing' : 'proposed'; // someone named by a neighbor has to agree first
+    await pool.query('INSERT INTO candidates (id,root_id,name,statement,user_id,added_by,status) VALUES ($1,$2,$3,$4,$5,$6,$7)', [id, item.root_id, b.name.trim(), (b.statement ?? '').trim(), self ? u.id : null, u.id, status]);
+    await log(status === 'standing' ? 'candidate_added' : 'candidate_proposed', b.name.trim());
+    return reply.code(201).send({ id, status });
+  });
+  election('post', '/candidates/:id/accept', 'candidates', async ({ board, cand, reply, locked, log }) => {
+    if (!board) return bad(reply, 403, 'board only');
+    if (locked) return bad(reply, 409, locked);
+    if (cand.status !== 'proposed') return bad(reply, 409, 'this nomination has been dealt with');
+    await pool.query("UPDATE candidates SET status='standing' WHERE id=$1", [cand.id]);
+    await log('candidate_added', cand.name);
+    return { ok: true };
+  });
+  election('post', '/candidates/:id/remove', 'candidates', async ({ u, board, cand, reply, b, locked, log }) => {
+    const self = cand.user_id === u.id;
+    if (!self && !board) return bad(reply, 403, 'only the candidate or the board can do that');
+    if (locked) return bad(reply, 409, locked);
+    if (cand.status === 'removed') return bad(reply, 409, 'already off the ballot');
+    if (!self && !text(b.reason, 300)) return bad(reply, 400, 'give a reason: owners will see it');
+    // A nomination nobody accepted was never public, so it just goes.
+    if (cand.status === 'proposed') await pool.query('DELETE FROM candidates WHERE id=$1', [cand.id]);
+    else await pool.query("UPDATE candidates SET status='removed', reason=$1 WHERE id=$2", [self ? 'Withdrew' : `Removed by the board: ${b.reason.trim()}`, cand.id]);
+    await log('candidate_removed', cand.name);
+    return { ok: true };
+  });
+  election('patch', '/candidates/:id', 'candidates', async ({ u, board, cand, reply, b, locked, log }) => {
+    // The board may write for someone it added who has no account, never for a person who can write their own.
+    if (cand.user_id ? cand.user_id !== u.id : !board) return bad(reply, 403, 'only the candidate can change this');
+    if (locked) return bad(reply, 409, locked);
+    if (typeof b.statement !== 'string' || b.statement.trim().length > 2000) return bad(reply, 400, 'a statement can be 2,000 characters at most');
+    await pool.query('UPDATE candidates SET statement=$1 WHERE id=$2', [b.statement.trim(), cand.id]);
+    await log('candidate_statement', cand.name);
+    return { ok: true };
+  });
+  election('post', '/items/:id/nominations', 'items', async ({ board, item, reply, b, log }) => {
+    if (!board) return bad(reply, 403, 'board only');
+    if (typeof b.open !== 'boolean') return bad(reply, 400, 'open must be true or false');
+    await pool.query('UPDATE items SET nominations_open=$1 WHERE id=$2', [b.open, item.id]);
+    await log(b.open ? 'nominations_opened' : 'nominations_closed', item.title);
+    return { ok: true };
+  });
+  // Ends voting on one election and shows the count, so the winner can be announced before the meeting closes.
+  election('post', '/items/:id/count', 'items', async ({ board, item, reply, log }) => {
+    if (!board) return bad(reply, 403, 'board only');
+    const m = await one('SELECT * FROM meetings WHERE id=$1', [item.meeting_id]);
+    if (m.status !== 'open') return bad(reply, 409, 'meeting is not open');
+    if (item.result) return bad(reply, 409, 'already counted');
+    if (!(await quorum(m)).met) return bad(reply, 409, 'no quorum: nothing can be decided');
+    const full = (await ballotItems(m.id)).find(i => i.id === item.id), result = await countItem(full, true);
+    if (!result.ballots && !result.abstained) return bad(reply, 409, 'nobody has voted yet');
+    await pool.query('UPDATE items SET result=$1 WHERE id=$2', [JSON.stringify(result), item.id]);
+    await log('election_counted', item.title);
+    return { result };
+  });
+
+  // Demo only: check in random lots so quorum can be tested without a login per lot. The route does not exist on a real
+  // server. These check-ins are marked 'simulated' and never cast votes.
+  if (demo) app.post('/dev/meetings/:id/simulate', async (req, reply) => {
     const { u, m } = await ctx(req, reply); if (!u) return;
     if (u.role !== 'board') return bad(reply, 403, 'board only');
     if (m.status !== 'open') return bad(reply, 409, 'meeting is not open');
@@ -477,14 +648,20 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     return { checked_in: picked.length, quorum: await quorum(m) };
   });
 
-  const boardAction = (name, fn) => app.post(`/meetings/:id/${name}`, async (req, reply) => {
+  const boardAction = (name, fn) => app.post(`/meetings/:id/${name}`, oneAtATime(async (req, reply) => { // in the same queue as votes, so none lands after the count
     const { u, m } = await ctx(req, reply); if (!u) return;
     if (u.role !== 'board') return bad(reply, 403, 'board only');
     const out = await fn(m, req.body ?? {}, reply);
     if (out) await audit(name, { meeting: m.id, by: u.id });
     return out;
-  });
-  const finish = async (m, status) => pool.query('UPDATE meetings SET status=$1, final=$2 WHERE id=$3', [status, JSON.stringify(await results(m)), m.id]);
+  }));
+  const finish = async (m, status) => {
+    if (status === 'closed') { // count any election still open; without quorum it is recorded as deciding nothing
+      const { met } = await quorum(m);
+      for (const i of await ballotItems(m.id)) if (i.kind === 'election' && !i.result) await pool.query('UPDATE items SET result=$1 WHERE id=$2', [JSON.stringify(await countItem(i, met)), i.id]);
+    }
+    return pool.query('UPDATE meetings SET status=$1, final=$2 WHERE id=$3', [status, JSON.stringify(await results(m)), m.id]);
+  };
   boardAction('open', async (m, b, r) => m.status !== 'scheduled' ? bad(r, 409, 'not scheduled')
     : (await pool.query("UPDATE meetings SET status='open' WHERE id=$1", [m.id]), { ok: true }));
   boardAction('close', async (m, b, r) => m.status !== 'open' ? bad(r, 409, 'not open')
@@ -501,7 +678,8 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     await pool.query('INSERT INTO meetings (id,org_id,title,quorum_steps,step,parent_id,starts_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [id, m.org_id, m.title.endsWith(' (adjourned)') ? m.title : `${m.title} (adjourned)`, m.quorum_steps, m.step + 1, m.id, startsAt]);
     // root_id ties each item to the original, so voting instructions on a proxy still apply at the continuation.
-    for (const i of await q('SELECT * FROM items WHERE meeting_id=$1', [m.id])) await pool.query('INSERT INTO items (id,meeting_id,title,ord,rule,root_id) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), id, i.title, i.ord, i.rule, i.root_id]);
+    for (const i of await q('SELECT * FROM items WHERE meeting_id=$1', [m.id])) if (!i.result) // an election already decided isn't run again
+      await pool.query('INSERT INTO items (id,meeting_id,title,ord,rule,root_id,kind,method,seats,nominations_open) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [randomUUID(), id, i.title, i.ord, i.rule, i.root_id, i.kind, i.method, i.seats, i.nominations_open]);
     await finish(m, 'adjourned');
     return { ok: true, next_meeting_id: id };
   });
@@ -510,11 +688,10 @@ export async function registerGov(app, { pool, me, googleClientId }) {
   // finished meetings keep the results they ended with.
   // LEGAL: a setting here does not change the bylaws. It should follow an amendment that has already been adopted.
   const FLAGS = ['quorum_strict', 'proxies_before_start', 'require_current'];
-  const rulesOf = (o) => ({ quorum_steps: JSON.parse(o.quorum_steps), online_voting: o.online_voting, ...Object.fromEntries(FLAGS.map(k => [k, o[k]])) });
+  const rulesOf = (o) => ({ quorum_steps: JSON.parse(o.quorum_steps), online_voting: o.online_voting, proxy_months: o.proxy_months, ...Object.fromEntries(FLAGS.map(k => [k, o[k]])) });
   app.get('/orgs/:orgId/rules', async (req, reply) => {
-    if (!(await me(req))) return bad(reply, 401, 'login required');
-    const org = await one('SELECT * FROM orgs WHERE id=$1', [req.params.orgId]);
-    return org ? { rules: rulesOf(org) } : bad(reply, 404, 'org not found');
+    if (!(await access(req, reply, req.params.orgId, ['board', 'owner', 'proxy']))) return;
+    return { rules: rulesOf(await one('SELECT * FROM orgs WHERE id=$1', [req.params.orgId])) };
   });
   app.patch('/orgs/:orgId/rules', async (req, reply) => {
     const u = await boardOnly(req, reply); if (!u) return;
@@ -525,20 +702,16 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     const stepsError = quorumStepsError(to.quorum_steps);
     if (stepsError) return bad(reply, 400, stepsError);
     if (!['off', 'trial', 'binding'].includes(to.online_voting)) return bad(reply, 400, 'online_voting must be off, trial or binding');
+    if (!Number.isInteger(to.proxy_months) || to.proxy_months < 1 || to.proxy_months > 60) return bad(reply, 400, 'proxies must last 1 to 60 months');
     if (!FLAGS.every(k => typeof to[k] === 'boolean')) return bad(reply, 400, 'rules must be true or false');
-    await pool.query('UPDATE orgs SET quorum_steps=$1, online_voting=$2, quorum_strict=$3, proxies_before_start=$4, require_current=$5 WHERE id=$6',
-      [JSON.stringify(to.quorum_steps), to.online_voting, to.quorum_strict, to.proxies_before_start, to.require_current, org.id]);
+    await pool.query('UPDATE orgs SET quorum_steps=$1, online_voting=$2, quorum_strict=$3, proxies_before_start=$4, require_current=$5, proxy_months=$6 WHERE id=$7',
+      [JSON.stringify(to.quorum_steps), to.online_voting, to.quorum_strict, to.proxies_before_start, to.require_current, to.proxy_months, org.id]);
     await audit('rules_changed', { org: org.id, from, to, by: u.id });
     return { rules: to };
   });
 
   // Units: ownership shares, who owns what, and who is current on assessments. Board only, and every change is audited.
-  async function boardOnly(req, reply) {
-    const u = await me(req);
-    if (!u) { bad(reply, 401, 'login required'); return null; }
-    if (u.role !== 'board') { bad(reply, 403, 'board only'); return null; }
-    return u;
-  }
+  const boardOnly = (req, reply, orgId = req.params.orgId) => access(req, reply, orgId, ['board']);
   const share = (p) => typeof p === 'number' && p > 0 && p <= 100 && Math.round(p * PCT) > 0 ? Math.round(p * PCT) : null;
   const meetingOpen = (orgId) => one("SELECT id FROM meetings WHERE org_id=$1 AND status='open'", [orgId]);
   app.get('/orgs/:orgId/units', async (req, reply) => {
@@ -549,9 +722,10 @@ export async function registerGov(app, { pool, me, googleClientId }) {
       id: l.id, address: l.address, share_pct: l.weight / PCT, good_standing: l.good_standing, owners: owners.filter(o => o.lot_id === l.id).map(o => o.email) })) };
   });
   app.patch('/units/:id', async (req, reply) => {
-    const u = await boardOnly(req, reply); if (!u) return;
+    if (!(await me(req))) return bad(reply, 401, 'login required');
     const l = await one('SELECT * FROM lots WHERE id=$1', [req.params.id]);
     if (!l) return bad(reply, 404, 'unit not found');
+    const u = await boardOnly(req, reply, l.org_id); if (!u) return;
     const b = req.body ?? {};
     let owners;
     if (b.owners !== undefined) {
@@ -564,8 +738,14 @@ export async function registerGov(app, { pool, me, googleClientId }) {
       await audit('unit_standing', { lot: l.id, good_standing: b.good_standing, by: u.id });
     }
     if (owners) {
+      const before = (await q('SELECT email FROM lot_owners WHERE lot_id=$1', [l.id])).map(o => o.email), gone = before.filter(e => !owners.includes(e));
       await pool.query('DELETE FROM lot_owners WHERE lot_id=$1', [l.id]);
       for (const e of owners) await pool.query('INSERT INTO lot_owners (lot_id,email) VALUES ($1,$2)', [l.id, e]);
+      // A sale: nobody who owned it still does. The next owner starts clean, without the last one's contacts or violations.
+      if (before.length && gone.length === before.length) {
+        await pool.query('DELETE FROM people WHERE lot_id=$1', [l.id]);
+        await pool.query('UPDATE lots SET handover_at=$1, mailing=NULL WHERE id=$2', [new Date().toISOString(), l.id]);
+      } else for (const e of gone) await pool.query('DELETE FROM people WHERE lot_id=$1 AND email=$2', [l.id, e]);
       await audit('unit_owners', { lot: l.id, owners, by: u.id });
     }
     return { ok: true };
@@ -593,6 +773,24 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     return { updated: list.length - added.length, added: added.length };
   });
 
+  // The log in plain terms for the board, newest first. It says that a unit voted, never how: the page is for seeing who did
+  // what, not for looking up a neighbor's vote.
+  app.get('/orgs/:orgId/audit', async (req, reply) => {
+    const u = await boardOnly(req, reply); if (!u) return;
+    const org = req.params.orgId, before = Number(req.query.before) || Number.MAX_SAFE_INTEGER, PAGE = 50;
+    const map = async (sql, p) => new Map((await q(sql, p)).map(r => [r.id, r]));
+    const users = await map('SELECT id, name, email FROM users'), lots = await map('SELECT id, address FROM lots WHERE org_id=$1', [org]);
+    const meetings = await map('SELECT id, title FROM meetings WHERE org_id=$1', [org]);
+    const entries = [];
+    for (const r of await q('SELECT id, type, detail FROM audit ORDER BY id DESC')) {
+      const d = JSON.parse(r.detail), m = meetings.get(d.meeting ?? d.id), lot = lots.get(d.lot);
+      if (r.id >= before || !(d.org === org || m || lot)) continue;
+      if (entries.length === PAGE) return { entries, more: true };
+      const who = users.get(d.by);
+      entries.push({ id: r.id, type: r.type, at: d.at ?? null, by: who ? who.name || who.email : null, unit: lot?.address ?? null, meeting: m?.title ?? null, via: d.via ?? null, attendee: d.attendee ?? null, to: d.to && r.type.startsWith('proxy') ? d.to : null, good_standing: d.good_standing ?? null, title: d.title ?? null });
+    }
+    return { entries, more: false };
+  });
   app.get('/audit/verify', async () => {
     let prev = null;
     for (const r of await q('SELECT * FROM audit ORDER BY id')) {
@@ -602,4 +800,5 @@ export async function registerGov(app, { pool, me, googleClientId }) {
     }
     return { ok: true };
   });
+  return { audit };
 }

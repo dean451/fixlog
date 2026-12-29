@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newDb } from 'pg-mem';
+import { freshPool } from '../scripts/pool-for-tests.js';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, schemaSql } from '../src/app.js';
 
 async function setup() {
-  const { Pool } = newDb().adapters.createPg();
-  const pool = new Pool();
+  const pool = await freshPool();
   await pool.query(schemaSql);
   await pool.query("INSERT INTO orgs (id,name,kind,sla_hours) VALUES ('hoa1','Test HOA','hoa',48)");
   const app = await build({ pool, uploadDir: await mkdtemp(join(tmpdir(), 'up-')) });

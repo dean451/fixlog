@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newDb } from 'pg-mem';
+import { freshPool } from '../scripts/pool-for-tests.js';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { build, schemaSql } from '../src/app.js';
 import { seed } from '../src/seed.js';
 
 async function setup({ items = ['Budget', 'Pool'], open = true } = {}) {
-  const pool = new (newDb().adapters.createPg().Pool)();
+  const pool = await freshPool();
   await pool.query(schemaSql);
   await seed(pool, 4);
   const app = await build({ pool, uploadDir: await mkdtemp(join(tmpdir(), 'd-')) });

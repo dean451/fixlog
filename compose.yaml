@@ -1,0 +1,15 @@
+# The permanent database. `npm run db` starts it; it then comes back by itself whenever Docker or OrbStack is open.
+name: fixlog
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fixlog
+      POSTGRES_DB: fixlog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run npm run db}
+    ports: ["127.0.0.1:5433:5432"] # this computer only
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U fixlog"], interval: 1s, timeout: 3s, retries: 60 }
+volumes:
+  data: # deleting this volume deletes everything
