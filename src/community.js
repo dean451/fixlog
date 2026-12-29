@@ -34,7 +34,7 @@ export async function registerCommunity(app, { pool, me, access, audit, canCreat
     return reply.code(201).send({ id });
   });
 
-  const infoOf = (o) => ({ name: o.name, reply_hours: o.sla_hours, categories: categoriesFor(o), ...Object.fromEntries(Object.keys(INFO).map(k => [k, o[k]])) });
+  const infoOf = (o) => ({ name: o.name, reply_hours: o.sla_hours, fix_days: o.fix_days, categories: categoriesFor(o), ...Object.fromEntries(Object.keys(INFO).map(k => [k, o[k]])) });
   app.get('/orgs/:orgId/community', async (req, reply) => {
     const u = await member(req, reply); if (!u) return;
     const o = await one('SELECT * FROM orgs WHERE id=$1', [req.params.orgId]);
@@ -50,11 +50,12 @@ export async function registerCommunity(app, { pool, me, access, audit, canCreat
     if (to.email && !email(to.email)) return bad(reply, 400, 'that email address is not valid');
     if (to.website && !/^https?:\/\/[^\s]+$/i.test(to.website)) return bad(reply, 400, 'the website must start with http:// or https://');
     if (!Number.isInteger(to.reply_hours) || to.reply_hours < 1 || to.reply_hours > 720) return bad(reply, 400, 'reply time must be 1 to 720 hours');
+    if (!Number.isInteger(to.fix_days) || to.fix_days < 1 || to.fix_days > 365) return bad(reply, 400, 'time to finish must be 1 to 365 days');
     if (!Array.isArray(to.categories) || to.categories.length > 40 || !to.categories.every(c => text(c, 60))) return bad(reply, 400, 'list up to 40 request types, each up to 60 characters');
     const categories = [...new Set([...to.categories.map(c => c.trim()).filter(c => c !== 'Other'), 'Other'])]; // always a way out of the list
     if (b.people !== undefined && !(Array.isArray(b.people) && b.people.length <= 50 && b.people.every(p => text(p?.name, 100) && ['role', 'phone', 'email'].every(k => optional(p[k], 200))))) return bad(reply, 400, 'each contact needs a name');
-    await pool.query('UPDATE orgs SET name=$1, sla_hours=$2, categories=$3, address=$4, phone=$5, email=$6, emergency=$7, website=$8, about=$9 WHERE id=$10',
-      [to.name.trim(), to.reply_hours, JSON.stringify(categories), ...Object.keys(INFO).map(k => to[k]), o.id]);
+    await pool.query('UPDATE orgs SET name=$1, sla_hours=$2, categories=$3, address=$4, phone=$5, email=$6, emergency=$7, website=$8, about=$9, fix_days=$10 WHERE id=$11',
+      [to.name.trim(), to.reply_hours, JSON.stringify(categories), ...Object.keys(INFO).map(k => to[k]), to.fix_days, o.id]);
     if (b.people) {
       await pool.query('DELETE FROM contacts WHERE org_id=$1', [o.id]);
       for (const [n, p] of b.people.entries()) await pool.query('INSERT INTO contacts (org_id,ord,name,role,phone,email) VALUES ($1,$2,$3,$4,$5,$6)', [o.id, n, p.name.trim(), p.role?.trim() || null, p.phone?.trim() || null, p.email?.trim() || null]);

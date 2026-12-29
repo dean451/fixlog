@@ -19,6 +19,10 @@ const categoriesFor = (org) => org.categories ? JSON.parse(org.categories) : CAT
 // Questions to the board travel the same road as repairs, so they get a receipt, a deadline and a conversation too.
 const REPORT = 'Report a rule violation';
 const TOPICS = ['Account or balance', 'Documents', 'Rules', REPORT, 'Approval for a change to my home', 'Meetings and voting', 'Feedback', 'Something else'];
+const REOPEN_DAYS = 30; // after this, a problem that comes back is a new request
+// A finish date covers the whole day, as in homes.js. SLACK keeps it from being missed while it is still that day in the US.
+const endOfDay = (d) => new Date(`${new Date(d).toISOString().slice(0, 10)}T23:59:59Z`);
+const SLACK = 12 * 36e5;
 const MAX_FILE = 200 * 1024 * 1024; // phone videos pass 25 MB within seconds
 // Types a browser may show in the page. Everything else is download-only, so an uploaded HTML or SVG file can't run here.
 const INLINE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif', 'video/mp4', 'video/quicktime', 'video/webm']);
@@ -102,6 +106,10 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     if (!t || !(u.role === 'board' || (u.role && await theirs()))) { reply.code(404).send({ error: 'ticket not found' }); return {}; }
     return { u, t };
   }
+
+  // Requests from before finish dates existed get one too, counted from the day they were filed.
+  for (const t of await rows("SELECT t.id, t.created_at, o.fix_days FROM tickets t JOIN orgs o ON o.id=t.org_id WHERE t.kind='request' AND t.status<>'done' AND t.fix_by IS NULL"))
+    await pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(+new Date(t.created_at) + t.fix_days * 864e5).toISOString(), t.id]);
 
   const log = (ticketId, type, detail) =>
     pool.query('INSERT INTO events (ticket_id, type, detail) VALUES ($1,$2,$3)', [ticketId, type, detail ?? null]);
@@ -196,14 +204,14 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const name = board && (b.requester_name || b.requester_contact) ? b.requester_name || b.requester_contact : u.name;
     const onBehalf = board && !!(b.requester_name || b.requester_contact);
     const contact = onBehalf ? b.requester_contact || null : u.email;
-    const due = new Date(Date.now() + org.sla_hours * 3600 * 1000);
+    const due = new Date(Date.now() + org.sla_hours * 3600 * 1000), fixBy = endOfDay(Date.now() + org.fix_days * 864e5);
     await pool.query(
-      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf, fix_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [id, org.id, b.title, b.description ?? null, name, contact, channel,
-       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf]);
+       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString()]);
     await log(id, 'created', `via ${channel}`);
-    return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), attachments: 0 } });
+    return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), fix_by: fixBy.toISOString(), attachments: 0 } });
   });
 
   // Upload photos/video. The receipt lists each file with a checksum as proof of arrival.
@@ -245,7 +253,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
       if (dup) return { id: dup.id, duplicate: true };
     }
     const { rows } = await pool.query('INSERT INTO messages (ticket_id, user_id, body, internal, client_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [t.id, u.id, body, internal, clientId]);
-    // A visible reply from the board is a response, so it also stops the overdue clock.
+    // A visible reply from the board is a response, so it stops the reply clock. The finish date keeps running.
     if (u.role === 'board' && !internal && t.user_id !== u.id && t.status === 'submitted') {
       await pool.query("UPDATE tickets SET status='acknowledged' WHERE id=$1", [t.id]);
       await log(t.id, 'status_changed', 'submitted -> acknowledged');
@@ -303,6 +311,9 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return { tickets: rows.map(t => ({ ...t, unread: (latest.get(t.id) ?? 0) > (seen.get(t.id) ?? 0) })) };
   });
 
+  // An open request always has a finish date. One that was closed before finish dates existed gets one when it opens again.
+  const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
+
   app.patch('/tickets/:id', {
     schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 } } } },
   }, async (req, reply) => {
@@ -311,7 +322,8 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const { status, owner } = req.body;
     if (t.kind === 'violation') return reply.code(409).send({ error: 'a violation is closed from its own page' });
     if (status && status !== t.status) {
-      await pool.query('UPDATE tickets SET status=$1 WHERE id=$2', [status, req.params.id]);
+      await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, req.params.id]);
+      if (t.status === 'done') await keepFixBy(t);
       await log(req.params.id, 'status_changed', `${t.status} -> ${status}`);
     }
     if (owner !== undefined && owner !== t.owner) {
@@ -321,15 +333,58 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return (await pool.query('SELECT * FROM tickets WHERE id=$1', [req.params.id])).rows[0];
   });
 
-  // Escalation sweep: tickets still 'submitted' past their due time get flagged once.
+  // Moving the finish date takes a reason, and the person who filed the request sees the old date, the new one and why.
+  app.post('/tickets/:id/fix-by', async (req, reply) => {
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const no = (code, error) => reply.code(code).send({ error });
+    if (u.role !== 'board') return no(403, 'board only');
+    if (t.kind !== 'request') return no(409, 'a violation has its own date');
+    if (t.status === 'done') return no(409, 'this request is already done');
+    const { fix_by, reason } = req.body ?? {}, d = /^\d{4}-\d\d-\d\d$/.test(fix_by ?? '') ? new Date(`${fix_by}T23:59:59Z`) : null;
+    // A day of slack, because today ends later in some places than in others.
+    if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== fix_by || d < Date.now() - 864e5 || d > Date.now() + 366 * 864e5) return no(400, 'choose a date from today to a year from now');
+    if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500) return no(400, 'say why the date is moving (500 characters at most)');
+    const from = new Date(t.fix_by).toISOString().slice(0, 10);
+    if (from === fix_by) return no(400, 'that is already the date');
+    await pool.query('UPDATE tickets SET fix_by=$1, fix_escalated_at=NULL WHERE id=$2', [d.toISOString(), t.id]);
+    await log(t.id, 'finish_date_moved', `${from} -> ${fix_by}: ${reason.trim()}`);
+    return { ok: true };
+  });
+
+  // Done means the person who reported it agrees. Reopening starts a new reply deadline but keeps the same finish
+  // date, so marking something done too early never buys more time.
+  app.post('/tickets/:id/reopen', async (req, reply) => {
+    const { u, t } = await ticketFor(req, reply); if (!t) return;
+    const no = (code, error) => reply.code(code).send({ error });
+    if (t.kind !== 'request') return no(409, 'a violation can not be reopened');
+    if (t.status !== 'done') return no(409, 'this request is still open');
+    if (t.done_at && Date.now() - new Date(t.done_at) > REOPEN_DAYS * 864e5) return no(409, `this was finished more than ${REOPEN_DAYS} days ago, so please send a new request`);
+    const reason = req.body?.reason;
+    if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 5000) return no(400, 'say what is still wrong');
+    const due = new Date(Date.now() + (await getOrg(t.org_id)).sla_hours * 36e5).toISOString();
+    const won = await rows("UPDATE tickets SET status='submitted', due_at=$1, escalated_at=NULL, fix_escalated_at=NULL, done_at=NULL WHERE id=$2 AND status='done' RETURNING id", [due, t.id]);
+    if (!won.length) return no(409, 'this request is still open');
+    await keepFixBy(t);
+    await log(t.id, 'reopened');
+    await pool.query('INSERT INTO messages (ticket_id, user_id, body) VALUES ($1,$2,$3)', [t.id, u.id, reason.trim()]);
+    return { ok: true };
+  });
+
+  // Escalation sweep. A request can miss two deadlines: an answer, then the finish date. Each is flagged once.
   app.escalate = async (now = new Date()) => {
     const { rows } = await pool.query(
       `SELECT id FROM tickets WHERE status='submitted' AND escalated_at IS NULL AND due_at < $1`, [now.toISOString()]);
     for (const { id } of rows) {
       await pool.query('UPDATE tickets SET escalated_at=$1 WHERE id=$2', [now.toISOString(), id]);
-      await log(id, 'escalated', 'no acknowledgment before SLA deadline');
+      await log(id, 'escalated', 'no reply by the deadline');
     }
-    return rows.map(r => r.id);
+    const { rows: unfinished } = await pool.query(
+      `SELECT id FROM tickets WHERE kind='request' AND status<>'done' AND fix_escalated_at IS NULL AND fix_by < $1`, [new Date(now - SLACK).toISOString()]);
+    for (const { id } of unfinished) {
+      await pool.query('UPDATE tickets SET fix_escalated_at=$1 WHERE id=$2', [now.toISOString(), id]);
+      await log(id, 'escalated', 'not finished by the date');
+    }
+    return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle });

@@ -232,7 +232,7 @@ Fingerprint ${html(hash)}</small></p></html>`;
       const threads = [];
       for (const t of [...(await at('tickets')).tickets, ...(await at('violations')).violations]) { const v = await get(`/tickets/${t.id}`); if (v) threads.push(v); }
       yield json('requests-and-violations', threads);
-      yield { name: 'requests.csv', text: csv(['kind', 'title', 'unit', 'category', 'status', 'opened', 'from', 'description'], threads.map(({ ticket: t }) => ({ kind: t.kind, title: t.title, unit: t.lot_address, category: t.category, status: t.status, opened: t.created_at, from: t.requester_name, description: t.description }))) };
+      yield { name: 'requests.csv', text: csv(['kind', 'title', 'unit', 'category', 'status', 'opened', 'finish_by', 'from', 'description'], threads.map(({ ticket: t }) => ({ kind: t.kind, title: t.title, unit: t.lot_address, category: t.category, status: t.status, opened: t.created_at, finish_by: t.kind === 'violation' ? t.due_at : t.fix_by, from: t.requester_name, description: t.description }))) };
       yield { name: 'messages.csv', text: csv(['request', 'sent', 'from', 'message', 'board_only'], threads.flatMap(v => v.messages.map(m => ({ request: v.ticket.title, sent: m.created_at, from: m.author, message: m.body, board_only: m.internal })))) };
 
       const meetings = [], proxies = [];

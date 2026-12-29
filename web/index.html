@@ -163,12 +163,16 @@ function ask({title,body,ok,input,type='text',optional,value=''}){return new Pro
 /* ---------- shared pieces ---------- */
 const STEPS=[['submitted','Received'],['acknowledged','Seen'],['scheduled','Scheduled'],['done','Done']];
 const label=s=>STEPS.find(x=>x[0]===s)?.[1]??s;
-const late=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
+// A request can be late twice over: no reply yet, or not finished by its date. The second lasts until it is done.
+const noReply=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
+const unfinished=t=>t.kind==='request'&&t.status!=='done'&&!!t.fix_by&&new Date().toLocaleDateString('en-CA')>t.fix_by.slice(0,10);
+const late=t=>noReply(t)||unfinished(t);
+const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
 const place=t=>esc(t.lot_address||'Common area');
 const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
   return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
 const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
-  <p class="soft">${t.category===RULE_REPORT?'':`${place(t)}, `}${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}</p>${track(t)}</a>`;
+  <p class="soft">${t.category===RULE_REPORT?'':`${place(t)}, `}${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
 const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
 function quorumView(q){
   const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}%`;
@@ -339,8 +343,8 @@ const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short
 const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
 // Messages, photos and status changes in one time-ordered conversation.
 function thread(v){
-  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by'};
-  const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.detail;
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',reopened:'Reopened'};
+  const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.type==='finish_date_moved'?e.detail.replace(/^(\S+) -> (\S+): /,(_,a,b)=>`${dated(a)} to ${dated(b)}. `):e.detail;
   const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${x.author_role==='board'?', board':''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
   const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
   const file=a=>{const u=`/tickets/${v.ticket.id}/attachments/${a.id}`,name=esc(a.filename);
@@ -385,7 +389,7 @@ async function requestForm(ask){
    <div><button class="main">${ask?'Send question':'Send request'}</button></div></form>`}
 const requestButtons=()=>board()?'<a class="btn main" href="#/new">Log a request</a>':`<div class="row">${ASK}${REPORT}</div>`;
 async function requestList(done){
-  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`),list=tickets.filter(t=>(t.status==='done')===done);
+  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`),list=tickets.filter(t=>(t.status==='done')===done).sort((a,b)=>late(b)-late(a));
   return `${section('requests',done?'done':'requests',requestButtons())}
    ${list.map(t=>ticketCard(t,board())).join('')||`<p>${done?'Nothing finished yet.':'No open requests.'}</p>`}`}
 
@@ -394,7 +398,7 @@ const pages={
  async home(){
   const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
   const [{meetings},{tickets},{announcements},{events},{violations},{resales}]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]})]);
-  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(late).length;
+  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
   const forMe=open.reduce((n,v)=>n+toCheckIn(mine(v)).length+votesLeft(mine(v)),0)+violations.filter(x=>x.mine&&x.status!=='done').length;
@@ -402,6 +406,7 @@ const pages={
    board()&&forMe&&[null,`${many(forMe,'thing')} for you as a resident`,'Switch view'],
    ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`Check in to ${v.meeting.title}`,'Open now'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
    board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
+   board()&&stuck&&['#/requests',`${many(stuck,'request')} not finished on time`,'Finish it, or move the date and say why'],
    ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${r.address}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
    ...violations.filter(x=>!board()&&x.mine&&x.status!=='done').map(x=>[`#/request/${x.id}`,`Violation: ${x.title}`,`Fix by ${fixBy(x)}`]),
    ...violations.filter(x=>x.unread&&(board()||!(x.mine&&x.status!=='done'))).map(x=>[`#/request/${x.id}`,`New reply: ${x.title}`,x.address]),
@@ -556,6 +561,7 @@ const pages={
     <label class="f">About<textarea name="about" rows="4" maxlength="5000">${esc(c.about)}</textarea></label>
     <fieldset><legend>Board and staff to show owners</legend><div id="people" class="log"></div><div><button type="button" data-do="addPerson">Add a person</button></div></fieldset>
     <fieldset><legend>Requests</legend><label class="f">Hours to reply before a request is overdue<input name="hours" type="number" min="1" max="720" required value="${c.reply_hours}" style="max-width:8em"></label>
+     <label class="f">Days to finish a new request before it is overdue<input name="days" type="number" min="1" max="365" required value="${c.fix_days}" style="max-width:8em"></label>
      <label class="f">Types of problem, one per line<textarea name="cats" rows="6">${c.categories.map(esc).join('\n')}</textarea></label></fieldset><div><button class="main">Save details</button></div></form>
    <form class="card" data-submit="boardList"><h2>Who runs this community in Fixlog</h2><p class="soft">These people can see every request, change settings and run meetings. They sign in with the email listed here.</p>
     <label class="f">Emails, one per line<textarea name="emails" rows="4" required>${v.board.map(esc).join('\n')}</textarea></label><div><button class="main">Save board</button></div></form>${dataCard(true)}`},
@@ -579,8 +585,11 @@ const pages={
    ${left.length?`<div class="card" role="alert"><h2>${left.length} file${left.length>1?'s have':' has'} not arrived</h2><ul class="log">${left.map(x=>`<li>${esc(x.file.name)} <span class="soft">${esc(x.why)}</span></li>`).join('')}</ul>
      <p class="soft">Keep this page open until they are sent.</p><div class="row"><button class="main" data-do="resend" data-id="${esc(id)}">Try again</button><button data-do="dropFiles" data-id="${esc(id)}">Remove them</button></div></div>`:''}
    <div class="card">${facts??`<div id="track">${track(t)}</div><p>${t.category===RULE_REPORT?`About ${esc(t.about_address??'an unnamed unit')}${t.rule_title?`: ${esc(t.rule_title)}`:''}`:`${place(t)}, ${esc(t.category)}`}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
-    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}Receipt ${esc(t.id.slice(0,8))}.</p>
+    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.</p>
     ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
+   ${breach?'':t.status!=='done'?(board()?`<details class="card"><summary>Move the finish date</summary><form data-submit="moveFinish" data-id="${t.id}"><p class="soft">The person who reported it sees the old date, the new one and your reason.</p>
+     <label class="f">New date<input name="date" type="date" required value="${t.fix_by.slice(0,10)}" style="max-width:12em"></label><label class="f">Why is it moving?<input name="reason" required maxlength="500" placeholder="The part is on order"></label><div><button class="main">Save date</button></div></form></details>`:'')
+    :t.done_at&&Date.now()-new Date(t.done_at)>30*864e5?'':`<details class="card"><summary>Not fixed? Reopen it</summary><form data-submit="reopen" data-id="${t.id}"><label class="f">What is still wrong?<textarea name="reason" rows="3" required maxlength="5000"></textarea></label><div><button class="main">Reopen request</button></div><p class="soft">It goes back to the board and keeps its finish date.</p></form></details>`}
    <div class="card"><h2>Conversation</h2><ol class="thread" id="thread">${thread(v)}</ol></div>
    <form class="card" data-submit="reply" data-id="${t.id}" data-key="${newId()}"><label class="f">Write a message<textarea name="body" rows="3" maxlength="5000"></textarea></label>
     <label class="f">Add photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
@@ -808,7 +817,7 @@ const submits={
  addDocs:async f=>{const files=[...f.files.files],failed=[],where=`/orgs/${ORG}/documents?folder=${encodeURIComponent(f.folder.value.trim())}${f.private.checked?'&board_only=1':''}`;
   for(const x of files){toast(`Sending ${x.name}`);try{if(x.size>MAX_MB*1048576)throw new Error('too large');await retry(()=>{const d=new FormData();d.append('file',x);return send('POST',where,{body:d})})}catch(e){failed.push(`${x.name} (${e.message})`)}}
   await render();if(failed.length)toast(`Not added: ${failed.join(', ')}`,true);else toast(`${many(files.length,'document')} added.`)},
- settings:async f=>{await api('PATCH',`/orgs/${ORG}/community`,{...Object.fromEntries(['name','phone','emergency','email','website','address','about'].map(k=>[k,f[k].value])),reply_hours:Number(f.hours.value),categories:f.cats.value.split('\n').map(x=>x.trim()).filter(Boolean),
+ settings:async f=>{await api('PATCH',`/orgs/${ORG}/community`,{...Object.fromEntries(['name','phone','emergency','email','website','address','about'].map(k=>[k,f[k].value])),reply_hours:Number(f.hours.value),fix_days:Number(f.days.value),categories:f.cats.value.split('\n').map(x=>x.trim()).filter(Boolean),
    people:[...document.querySelectorAll('.person')].map(p=>Object.fromEntries([...p.querySelectorAll('input')].map(i=>[i.dataset.k,i.value])))});await boot();toast('Details saved.')},
  boardList:async f=>{const emails=f.emails.value.split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!emails.includes(me.user.email)&&!await ask({title:'Take yourself off the board?',body:'You will lose access to every board page as soon as you save.',ok:'Take me off'}))return;
@@ -830,6 +839,8 @@ const submits={
   if(body)await retry(()=>api('POST',`/tickets/${id}/messages`,{body,internal,client_id:f.dataset.key}));
   f.body.value='';const failed=files.length?await upload(id,files,internal,t=>toast(t)):0;await render();
   if(failed)toast(`${failed} of ${files.length} files did not arrive. You can send them again here.`,true);else toast('Sent.')},
+ moveFinish:async f=>{await api('POST',`/tickets/${f.dataset.id}/fix-by`,{fix_by:f.date.value,reason:f.reason.value});await render();toast('Date moved.')},
+ reopen:async f=>{await api('POST',`/tickets/${f.dataset.id}/reopen`,{reason:f.reason.value});await render();toast('Request reopened.')},
  simulate:async f=>{const r=await api('POST',`/dev${here()}/simulate`,{count:Number(f.count.value)});await render();toast(`${r.checked_in} units checked in.`)},
  createMeeting:async f=>{const r=await api('POST',`/orgs/${ORG}/meetings`,{title:f.title.value,starts_at:iso(f.starts.value),quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),
   items:[...document.querySelectorAll('.item')].map(x=>x.dataset.kind==='election'?{title:x.querySelector('.ititle').value.trim(),kind:'election',method:x.querySelector('.imethod').value,seats:Number(x.querySelector('.iseats').value),candidates:x.querySelector('.icands').value.split('\n').map(n=>n.trim()).filter(Boolean)}:{title:x.querySelector('.ititle').value.trim(),rule:x.querySelector('.irule').value}).filter(x=>x.title)});location.hash='#/meeting/'+r.id},

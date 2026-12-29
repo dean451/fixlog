@@ -118,3 +118,9 @@ CREATE TABLE IF NOT EXISTS lookups (id serial PRIMARY KEY, lot_id text NOT NULL,
 CREATE TABLE IF NOT EXISTS resales (id text PRIMARY KEY, org_id text NOT NULL, lot_id text NOT NULL, user_id text NOT NULL, note text, status text NOT NULL DEFAULT 'requested', created_at timestamptz NOT NULL, due_at timestamptz NOT NULL, issued_at timestamptz, doc text, doc_hash text);
 -- The answers that are the same for every unit, kept from the last packet so the board only updates them.
 CREATE TABLE IF NOT EXISTS resale_answers (org_id text PRIMARY KEY, answers text NOT NULL);
+-- due_at is when a request needs an answer; fix_by is when it has to be finished, and it keeps running until the request is done.
+-- fix_escalated_at: when that date was missed. done_at: when it was closed, which limits how long it can be reopened.
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fix_by timestamptz;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fix_escalated_at timestamptz;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS done_at timestamptz;
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS fix_days integer NOT NULL DEFAULT 14; -- days to finish a request, unless the board gives a reason to move its date
