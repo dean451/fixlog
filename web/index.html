@@ -86,7 +86,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px
  .tabs .count{margin-left:auto}.label,.tabs .count,.more{opacity:0;transition:opacity .12s}.more{visibility:hidden}
  .tabs a{position:relative}.dot{position:absolute;top:9px;left:28px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:var(--act)}.count[hidden]+.dot{display:none}
  .more section{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.more .fold{justify-content:space-between;padding:0 12px;font-size:.85rem;color:var(--soft)}.fold svg{width:18px;height:18px;transition:transform .15s}.fold[aria-expanded=false] svg{transform:rotate(180deg)}
- .more a{display:flex;align-items:center;min-height:40px;padding:0 12px 0 50px;color:var(--text);text-decoration:none;font-size:.95rem}.more a[aria-current]{font-weight:600}
+ .more a{display:flex;align-items:center;gap:18px;min-height:40px;padding:0 12px 0 14px;color:var(--text);text-decoration:none;font-size:.95rem}.more a svg{width:18px;height:18px;color:var(--soft)}.more a[aria-current]{font-weight:600}.more a[aria-current] svg{color:inherit}
  .panel:has(:focus-visible):not(.shut),.pinned .panel{width:272px;overflow-y:auto}
  .panel:has(:focus-visible):not(.shut) :is(.label,.count,.more),.pinned :is(.label,.count,.more){opacity:1;visibility:visible}
  .panel:has(:focus-visible):not(.shut) .dot,.pinned .dot{display:none}
@@ -879,7 +879,26 @@ async function checkVersion(){
    :old?'<b>Fixlog was updated.</b> Finish what you are typing, then <a href="" onclick="location.reload();return false">refresh this page</a>.':'';
 }
 // address, name, icon, pages that belong to it. A new area of the app gets a line here once it has something in it.
-// The wrench is from Feather (MIT License, Copyright (c) 2013-2023 Cole Bemis, https://github.com/feathericons/feather). The others were drawn for Fixlog.
+// Icons for the links in the side menu's sections. These and the wrench below are from Feather (MIT License, Copyright (c)
+// 2013-2023 Cole Bemis, https://github.com/feathericons/feather). The other main icons were drawn for Fixlog.
+const ICONS={
+ requests:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+ done:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
+ violations:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+ resales:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><path d="M7 7h.01"/>',
+ meetings:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+ voting:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+ proxies:'<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M17 11l2 2 4-4"/>',
+ past:'<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1zM10 12h4"/>',
+ announcements:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+ calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ documents:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+ contacts:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+ costs:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+ settings:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+ units:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',
+ rules:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+ audit:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
 const TABS=[
  ['home','Home','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',['home']],
  ['unit','My unit','<path d="M6 21V4h12v17M3 21h18M14 12v1"/>',['unit']],
@@ -900,7 +919,7 @@ function sideMenu(){
   const groups=Object.entries(SECTIONS).filter(([,[,links]])=>links.some(([h])=>mine.has(h)));
   return `<aside class="side ${pinned?'pinned':''}" id="side"><div class="panel"><button class="pin" data-side="pin" aria-expanded="${pinned}" aria-label="${pinText(pinned)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="label">${pinText(pinned)}</span></button>
    <nav aria-label="Main"><div class="tabs">${tabs.map(t=>`<a href="#/${t[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg><span class="label">${t[1]}</span>${t[0]==='announcements'?'<span class="count" id="news" hidden></span><i class="dot"></i>':''}</a>`).join('')}</div>
-   <div class="more">${groups.map(([k,[name,links]])=>`<section><button class="fold" data-side="fold" data-group="${k}" aria-expanded="${!shut.has(k)}" aria-controls="group-${k}">${name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><div id="group-${k}" ${shut.has(k)?'hidden':''}>${links.map(([h,t])=>`<a href="#/${h}">${t}</a>`).join('')}</div></section>`).join('')}</div></nav></div></aside>`}
+   <div class="more">${groups.map(([k,[name,links]])=>`<section><button class="fold" data-side="fold" data-group="${k}" aria-expanded="${!shut.has(k)}" aria-controls="group-${k}">${name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><div id="group-${k}" ${shut.has(k)?'hidden':''}>${links.map(([h,t])=>`<a href="#/${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[h]??''}</svg>${t}</a>`).join('')}</div></section>`).join('')}</div></nav></div></aside>`}
 function pin(on,remember){const side=el('side');if(!side)return;const b=side.querySelector('.pin');
   side.classList.toggle('pinned',on);b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',pinText(on));b.querySelector('.label').textContent=pinText(on);
   if(!on)tuck();if(remember)localStorage.setItem('menu',on?'open':'')}
