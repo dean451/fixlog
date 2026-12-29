@@ -102,3 +102,28 @@ test('violations keep their own dates', async () => {
   await board('POST', `/violations/${id}/close`, { outcome: 'fixed' });
   assert.equal((await board('POST', `/tickets/${id}/reopen`, { reason: 'x' })).code, 409);
 });
+
+test('every owner sees how many requests are open and overdue, and nothing about whose they are', async () => {
+  const { app, pool, board, ann, bob, file } = await setup(), url = '/orgs/hoa1/progress';
+  const { code, ...none } = await bob('GET', url);
+  assert.deepEqual(none, { open: 0, overdue: 0, moved: 0, oldest_days: null, done_30_days: 0, types: [] });
+  const make = async (category) => (await ann('POST', '/orgs/hoa1/tickets', { title: 'Secret title', category })).receipt.ticket_id;
+  const age = (id, col, days) => pool.query(`UPDATE tickets SET ${col}=$1 WHERE id=$2`, [new Date(Date.now() - days * DAY).toISOString(), id]);
+  const [noReply, unfinished, moved, , done, longDone] = [await make('Plumbing'), await make('Plumbing'), await make('Electrical'), await make('Report a rule violation'), await file(), await file()];
+  await age(noReply, 'due_at', 1);
+  await board('PATCH', `/tickets/${unfinished}`, { status: 'scheduled' });
+  await age(unfinished, 'fix_by', 2); await age(unfinished, 'created_at', 16);
+  await board('POST', `/tickets/${moved}/fix-by`, { fix_by: on(30), reason: 'Parts' });
+  for (const d of [done, longDone]) await board('PATCH', `/tickets/${d.ticket_id}`, { status: 'done' });
+  await age(longDone.ticket_id, 'done_at', 31);
+  const lot = (await board('GET', '/orgs/hoa1/units')).units[0].id;
+  await board('POST', '/orgs/hoa1/violations', { lot_id: lot, title: 'V', description: 'D', fix_by: on(3) }); // not a request
+
+  const seen = await bob('GET', url);
+  assert.deepEqual(seen, { code: 200, open: 4, overdue: 2, moved: 1, oldest_days: 16, done_30_days: 1,
+    types: [{ type: 'Plumbing', open: 2, overdue: 2 }, { type: 'Electrical', open: 1, overdue: 0 }, { type: 'Questions to the board', open: 1, overdue: 0 }] });
+  assert.deepEqual(await board('GET', url), seen);
+  assert.equal((await app.inject({ url })).statusCode, 401);
+  await pool.query("INSERT INTO orgs (id,name,kind) VALUES ('other','Other','hoa')");
+  assert.equal((await bob('GET', '/orgs/other/progress')).code, 404);
+});

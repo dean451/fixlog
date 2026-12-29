@@ -311,6 +311,27 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return { tickets: rows.map(t => ({ ...t, unread: (latest.get(t.id) ?? 0) > (seen.get(t.id) ?? 0) })) };
   });
 
+  // How requests are going, for every owner. Totals only: no titles, units, names or ids, because a title alone can give
+  // away who wrote it. Questions and rule reports are one line, so nobody can tell that a report was made.
+  app.get('/orgs/:orgId/progress', async (req, reply) => {
+    if (!(await access(req, reply, req.params.orgId))) return;
+    const all = await rows("SELECT id, category, status, created_at, due_at, fix_by, done_at FROM tickets WHERE org_id=$1 AND kind='request'", [req.params.orgId]);
+    const moved = new Set((await rows("SELECT e.ticket_id FROM events e JOIN tickets t ON t.id=e.ticket_id WHERE t.org_id=$1 AND e.type='finish_date_moved'", [req.params.orgId])).map(e => e.ticket_id));
+    const now = Date.now(), open = all.filter(t => t.status !== 'done');
+    const late = (t) => (t.status === 'submitted' && new Date(t.due_at) < now) || new Date(t.fix_by) < now - SLACK;
+    const types = new Map();
+    for (const t of open) {
+      const type = TOPICS.includes(t.category) ? 'Questions to the board' : t.category, n = types.get(type) ?? { type, open: 0, overdue: 0 };
+      n.open++; if (late(t)) n.overdue++;
+      types.set(type, n);
+    }
+    return { open: open.length, overdue: open.filter(late).length,
+      moved: open.filter(t => moved.has(t.id)).length, // so putting dates off can't make the overdue count look good
+      oldest_days: open.length ? Math.floor((now - Math.min(...open.map(t => +new Date(t.created_at)))) / 864e5) : null,
+      done_30_days: all.filter(t => t.status === 'done' && t.done_at && now - new Date(t.done_at) < 30 * 864e5).length,
+      types: [...types.values()].sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.type.localeCompare(b.type)) };
+  });
+
   // An open request always has a finish date. One that was closed before finish dates existed gets one when it opens again.
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 

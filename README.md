@@ -15,7 +15,7 @@ It can't replace a management company on its own yet:
 
 | Works today | Still to build |
 | --- | --- |
-| Requests with reply and finish deadlines | A named person responsible, email alerts, a community-wide count of overdue problems |
+| Requests with reply and finish deadlines, and a community-wide count of open and overdue ones | A named person responsible, email alerts, a public list of problems and their status |
 | Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
 | Documents, rules, violation records, resale packets | Money: dues, bills, budgets and bank reconciliation |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
@@ -60,6 +60,8 @@ Every request has two deadlines, both set in Manage > Community:
 - **Finish:** 14 days unless changed. It runs from the day the request is filed until it is done, and nothing else stops it.
 
 The board can move a finish date, but has to say why, and the person who filed the request sees the old date, the new one and the reason. If something is marked done and isn't, they can reopen it for 30 days. It keeps its finish date, so closing a request early never buys time.
+Every owner sees the same totals on the home page: how many requests are open and overdue, how long the oldest has waited, and how many had their finish date moved. They are counts by type only. Nothing shows who reported a problem, its title or its unit, and rule reports are counted with questions to the board.
+
 When you update an existing database, open requests get a finish date counted from the day they were filed, so old ones show as overdue right away.
 
 ## Units, rules and violations

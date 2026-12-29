@@ -216,6 +216,7 @@ Fingerprint ${html(hash)}</small></p></html>`;
         'Not included: how each unit voted. Fixlog does not show that to anyone. Vote totals are in the meetings.', ''].join('\r\n') };
       const community = await at('community');
       yield json('community', community);
+      yield json('request-totals', await at('progress'));
       for (const [file, key] of [['announcements', 'announcements'], ['calendar', 'events'], ['house-rules', 'house_rules'], ['info', 'info_pages'], ['directory', 'units'], ['rules', 'rules']]) yield json(file === 'rules' ? 'voting-rules' : file, (await at(file))?.[key]);
       const costs = await at('costs');
       yield json('costs', costs);

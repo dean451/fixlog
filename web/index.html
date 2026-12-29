@@ -167,6 +167,11 @@ const label=s=>STEPS.find(x=>x[0]===s)?.[1]??s;
 const noReply=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
 const unfinished=t=>t.kind==='request'&&t.status!=='done'&&!!t.fix_by&&new Date().toLocaleDateString('en-CA')>t.fix_by.slice(0,10);
 const late=t=>noReply(t)||unfinished(t);
+// The same totals for every owner and the board. Nothing here says who reported what.
+const progressCard=p=>`<h2>How requests are going</h2><div class="card">${p.open?`<div class="row"><b>${many(p.open,'open request')}</b>${p.overdue?`<span class="tag bad">${p.overdue} overdue</span>`:'<span class="tag ok">None overdue</span>'}</div>
+   <p class="soft">The oldest has been open for ${p.oldest_days<1?'less than a day':many(p.oldest_days,'day')}.${p.moved?` ${p.moved} had ${p.moved>1?'their finish dates':'its finish date'} moved.`:''}</p>
+   <details><summary>By type</summary><table><thead><tr><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Overdue</th></tr></thead><tbody>${p.types.map(t=>`<tr><td>${esc(t.type)}</td><td>${t.open}</td><td>${t.overdue}</td></tr>`).join('')}</tbody></table></details>`:'<p>No open requests.</p>'}
+   <p class="soft">${p.done_30_days} finished in the last 30 days. This covers the whole community, and every owner sees the same numbers. It never shows who reported something.</p></div>`;
 const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
 const place=t=>esc(t.lot_address||'Common area');
 const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
@@ -397,7 +402,7 @@ async function requestList(done){
 const pages={
  async home(){
   const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
-  const [{meetings},{tickets},{announcements},{events},{violations},{resales}]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]})]);
+  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]}),get('progress',null)]);
   const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
@@ -416,6 +421,7 @@ const pages={
    <h2>Needs you</h2>${todo.length?`<div class="todo">${todo.map(([h,t,n])=>`<a ${h?`href="${h}"`:'href="#/home" data-do="setView" data-view="resident"'}><b>${esc(t)}</b><span class="soft">${esc(n)}</span></a>`).join('')}</div>`:'<p class="soft">Nothing right now.</p>'}
    ${open.map(v=>`<a class="card" href="#/meeting/${v.meeting.id}"><div class="row between"><h2>${esc(v.meeting.title)}</h2><span class="tag ok">Open now</span></div>${quorumView(v.quorum)}</a>`).join('')}
    ${active.length?`<div class="row between"><h2>Open requests</h2><a href="#/requests">See all</a></div>${active.slice(0,3).map(t=>ticketCard(t,board())).join('')}`:''}</div><div>
+   ${progress?progressCard(progress):''}
    ${member()?`<div class="row between"><h2>Announcements</h2><a href="#/announcements">See all</a></div>${announcements.slice(0,2).map(a=>newsCard(a)).join('')||'<p class="soft">None yet.</p>'}`:''}
    <div class="row between"><h2>Coming up</h2>${member()?'<a href="#/calendar">Calendar</a>':''}</div>${days.length?`<div class="card" style="padding-block:6px"><div>${days.slice(0,4).map(d=>d.html()).join('')}</div></div>`:'<p class="soft">Nothing planned.</p>'}</div></div>`},
  async announcements(){
