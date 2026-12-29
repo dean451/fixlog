@@ -1,4 +1,28 @@
-# Fixlog (dev)
+# Fixlog
+**Fixlog helps Texas homeowners run their own association without paying a management company.**
+
+Dues should fix fences, not pay for a call center that logs the problem and moves on. Fixlog provides the software at cost. Every request should have a person responsible, a deadline and a public record until it's fixed, and owners should see where every dollar goes.
+
+What we hold to:
+1. **Never add a cost for owners.** The software is provided at cost, and owners are never charged a fee to use it.
+2. **A request stays open until the problem is fixed.** Answering it is not fixing it.
+3. **Open about money and decisions, private about people.** A public record shows the problem and its status, never who reported it.
+4. **Votes follow the community's own rules,** and changes to the record can be detected.
+5. **No lock-in.** Everyone can download their own records at any time.
+6. **Legal questions go to an attorney.** The code marks them `LEGAL` instead of guessing.
+
+It can't replace a management company on its own yet:
+
+| Works today | Still to build |
+| --- | --- |
+| Requests with reply and finish deadlines | A named person responsible, email alerts, a community-wide count of overdue problems |
+| Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
+| Documents, rules, violation records, resale packets | Money: dues, bills, budgets and bank reconciliation |
+| Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
+
+Until those exist, an association still needs a bookkeeper and an attorney.
+
+## Try it
     npm install && npm start      # http://localhost:3000
 That starts a demo that resets on every restart. `npm run demo` always starts it, on http://localhost:3001.
 
@@ -23,12 +47,20 @@ Without GOOGLE_CLIENT_ID a dev login is shown, with buttons to try the demo as a
 
 ## Communities
 One server holds any number of communities, fully separate from each other. Board members switch between **Resident** and **Board** at the top. In resident view the server gives them only what an ordinary owner gets.
-Roles are per community, and nothing is specific to one association: voting rules, proxy length, request types, reply time, contacts and units are all settings (Manage tab).
+Roles are per community, and nothing is specific to one association: voting rules, proxy length, request types, reply and finish times, contacts and units are all settings (Manage tab).
 A real database starts empty. The first person to sign in sets up a community and becomes its board; after that, set OPEN_SIGNUP=1 to let others set up theirs.
 Units, homes or lots are linked to owners by email (Manage > Units), and board members are listed by email (Manage > Community).
 
 Board members create meetings under Meetings > New meeting. In dev mode, an open meeting also has a "Simulate attendance" button.
 Quorum steps are per meeting, e.g. [50,25]: 50% to start; if adjourned for lack of quorum, the continuation meeting needs 25%.
+
+## Requests
+Every request has two deadlines, both set in Manage > Community:
+- **Reply:** 48 hours unless changed. A reply from the board meets it.
+- **Finish:** 14 days unless changed. It runs from the day the request is filed until it is done, and nothing else stops it.
+
+The board can move a finish date, but has to say why, and the person who filed the request sees the old date, the new one and the reason. If something is marked done and isn't, they can reopen it for 30 days. It keeps its finish date, so closing a request early never buys time.
+When you update an existing database, open requests get a finish date counted from the day they were filed, so old ones show as overdue right away.
 
 ## Units, rules and violations
 - **Your unit** (top corner): the household, a mailing address, and what neighbors may see. Everything is hidden from neighbors until someone ticks it, and co-owners with their own sign-in decide for themselves.
