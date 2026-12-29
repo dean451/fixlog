@@ -19,8 +19,8 @@ header{background:#fff;border-bottom:1px solid var(--line)}
 .bar{max-width:992px;margin:auto;padding:12px 16px 4px;display:flex;align-items:center;gap:16px}
 .logo{font-weight:600;font-size:1.1rem;color:var(--ink);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.logo::before{content:"";display:inline-block;width:12px;height:12px;margin-right:9px;border-radius:4px;background:var(--act)}
 .who{margin-left:auto;display:flex;align-items:center;font-size:.9rem;min-width:0;flex:0 1 auto}.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who button{white-space:nowrap}
-header nav{max-width:992px;margin:auto;padding:0 8px;display:flex;gap:4px}header nav a{display:flex;align-items:center;gap:8px;padding:10px 8px 12px;margin:0;color:var(--soft);text-decoration:none;font-weight:600;font-size:.95rem;border-bottom:2px solid transparent}header nav a+a{margin-left:12px}header nav a:hover{color:var(--ink)}header nav a[aria-current]{color:var(--act);border-color:var(--act)}
-header nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tabs a{display:flex;align-items:center;color:var(--soft);text-decoration:none;font-weight:600}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--act)}
+.side svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .count{min-width:20px;padding:0 6px;border-radius:10px;background:var(--act);color:#fff;font-size:.75rem;line-height:20px;text-align:center}
 main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}
 .cols{display:grid;gap:28px;align-items:start}.cols>div{display:grid;gap:14px;min-width:0}
@@ -72,14 +72,40 @@ dialog{border:0;border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32p
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:.85rem;font-weight:600;color:var(--soft)}
 .opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
-@media print{.stale,header,.subs,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0;box-shadow:none}}
-@media(min-width:641px){header nav svg{display:none}}
+@media print{.stale,header,.side,.subs,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0;box-shadow:none}}
+/* The side menu: a strip of icons that opens over the page on hover or keyboard focus, or stays open once pinned. The icons never move, so a click lands where it was aimed. */
+@media(min-width:641px){
+ header{position:sticky;top:0;z-index:4}.bar,.as-board .bar{max-width:none;height:59px;padding:0 20px 0 23px}.desk{top:60px}html{scroll-padding-top:76px}
+ .shell{display:flex;align-items:flex-start}.shell>main{flex:1 1 0;min-width:0;padding-inline:28px}
+ .side{position:sticky;top:60px;z-index:3;flex:none;width:68px;height:calc(100vh - 60px);height:calc(100dvh - 60px)}
+ .panel{position:absolute;inset:0 auto 0 0;width:68px;padding:10px;overflow:hidden;background:#fff;border-right:1px solid var(--line);transition:width .18s ease-out,box-shadow .18s;overscroll-behavior:contain;scrollbar-width:thin}
+ .panel a,.panel button{width:100%;min-width:0;white-space:nowrap;border-radius:10px;overflow:hidden}
+ .panel button{justify-content:flex-start;border:0;background:none;box-shadow:none}
+ .tabs{display:grid;gap:4px}.tabs a,.pin{gap:16px;min-height:46px;padding:0 12px;font-size:.97rem}.pin{margin-bottom:4px;color:var(--soft);font-weight:400}
+ .panel :is(a,button):hover{background:var(--ground);color:var(--ink)}.panel a[aria-current]{background:var(--tint);color:var(--acth)}
+ .tabs .count{margin-left:auto}.label,.tabs .count,.more{opacity:0;transition:opacity .12s}.more{visibility:hidden}
+ .tabs a{position:relative}.dot{position:absolute;top:9px;left:28px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:var(--act)}.count[hidden]+.dot{display:none}
+ .more section{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.more .fold{justify-content:space-between;padding:0 12px;font-size:.85rem;color:var(--soft)}.fold svg{width:18px;height:18px;transition:transform .15s}.fold[aria-expanded=false] svg{transform:rotate(180deg)}
+ .more a{display:flex;align-items:center;min-height:40px;padding:0 12px 0 50px;color:var(--text);text-decoration:none;font-size:.95rem}.more a[aria-current]{font-weight:600}
+ .panel:has(:focus-visible):not(.shut),.pinned .panel{width:272px;overflow-y:auto}
+ .panel:has(:focus-visible):not(.shut) :is(.label,.count,.more),.pinned :is(.label,.count,.more){opacity:1;visibility:visible}
+ .panel:has(:focus-visible):not(.shut) .dot,.pinned .dot{display:none}
+ .panel:has(:focus-visible):not(.shut),.pinned .panel{box-shadow:12px 0 32px #1b25331f}
+}
+/* A short wait before opening, so passing over the strip does nothing. Touch screens have no hover: they use the button. */
+@media(min-width:641px) and (hover:hover){
+ .panel:hover:not(.shut){width:272px;overflow-y:auto;box-shadow:12px 0 32px #1b25331f;transition-delay:.09s}
+ .panel:hover:not(.shut) :is(.label,.count,.more){opacity:1;visibility:visible;transition-delay:.12s}
+ .panel:hover:not(.shut) .dot{display:none}
+}
+@media(min-width:1000px){.side{transition:width .18s ease-out}.side.pinned{width:272px}.side.pinned .panel{box-shadow:none}}
+@media(prefers-reduced-motion:reduce){.side,.side *{transition:none!important}}
 @media(min-width:860px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 @media(max-width:640px){
  .who span{display:none}.bar{gap:8px}.who .quiet{padding-inline:6px}.view{margin-left:0}.view button{padding-inline:9px}.as-board .bar{padding-bottom:8px}
  .bar{padding-block:8px}main{padding:20px 16px 120px}.card{padding:16px}.units,.todo{padding-inline:16px}.subs{gap:14px}.subs a{font-size:.87rem}
- header nav{position:fixed;inset:auto 0 0 0;z-index:4;gap:0;background:#fff;border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom)}
- header nav a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:8px 0;font-size:.72rem;border-bottom:0;border-top:2px solid transparent}header nav a+a{margin-left:0}
+ .tabs{position:fixed;inset:auto 0 0 0;z-index:4;display:flex;background:#fff;border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom)}.pin,.more,.dot{display:none}
+ .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:8px 0;font-size:.72rem;border-top:2px solid transparent}.tabs a[aria-current]{border-color:var(--act)}.side svg{width:20px;height:20px}
  .count{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;line-height:18px;padding:0 4px;font-size:.68rem}}
 </style></head><body>
 <div id="stale" class="stale" role="status" hidden></div>
@@ -798,6 +824,32 @@ const TABS=[
 const BOARD_ONLY=['settings','units','rules','audit','new-meeting','new-announcement','new-event','edit-rule','edit-info','new-violation','desk','deskunit'];
 const BOTH=['home','requests','done','violations','meetings','voting','proxies','past','meeting','announcements','documents','calendar','contacts','directory','communities'];
 const myTabs=()=>!com?[]:TABS.filter(t=>t[0]==='settings'?board():t[0]==='unit'?member()&&!board():member()||['home','meetings'].includes(t[0]));
+/* ---------- side menu ---------- */
+const WIDE=matchMedia('(min-width:1000px)'); // room to keep the menu open beside the page; below this it opens over it
+const folded=()=>new Set((localStorage.getItem('folded')??'').split(',').filter(Boolean));
+const pinText=on=>on?'Collapse menu':'Keep menu open';
+function sideMenu(){
+  const tabs=myTabs(),mine=new Set(tabs.map(t=>t[0])),shut=folded(),pinned=WIDE.matches&&localStorage.getItem('menu')==='open';
+  const groups=Object.entries(SECTIONS).filter(([,[,links]])=>links.some(([h])=>mine.has(h)));
+  return `<aside class="side ${pinned?'pinned':''}" id="side"><div class="panel"><button class="pin" data-side="pin" aria-expanded="${pinned}" aria-label="${pinText(pinned)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="label">${pinText(pinned)}</span></button>
+   <nav aria-label="Main"><div class="tabs">${tabs.map(t=>`<a href="#/${t[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg><span class="label">${t[1]}</span>${t[0]==='announcements'?'<span class="count" id="news" hidden></span><i class="dot"></i>':''}</a>`).join('')}</div>
+   <div class="more">${groups.map(([k,[name,links]])=>`<section><button class="fold" data-side="fold" data-group="${k}" aria-expanded="${!shut.has(k)}" aria-controls="group-${k}">${name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><div id="group-${k}" ${shut.has(k)?'hidden':''}>${links.map(([h,t])=>`<a href="#/${h}">${t}</a>`).join('')}</div></section>`).join('')}</div></nav></div></aside>`}
+function pin(on,remember){const side=el('side');if(!side)return;const b=side.querySelector('.pin');
+  side.classList.toggle('pinned',on);b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',pinText(on));b.querySelector('.label').textContent=pinText(on);
+  if(!on)tuck();if(remember)localStorage.setItem('menu',on?'open':'')}
+// Closes the menu even though the pointer or focus is still on it. It opens again once they leave and come back.
+function tuck(){const p=el('side')?.querySelector('.panel');if(p){p.classList.add('shut');p.scrollTop=0}}
+const untuck=()=>{const p=el('side')?.querySelector('.panel');if(p){p.classList.remove('shut');if(!p.parentNode.classList.contains('pinned'))p.scrollTop=0}};
+document.addEventListener('click',e=>{
+  const side=el('side'),b=e.target.closest('[data-side]');if(!side)return;
+  if(b?.dataset.side==='pin')return pin(!side.classList.contains('pinned'),WIDE.matches);
+  if(b){const open=b.getAttribute('aria-expanded')!=='true',shut=folded();b.setAttribute('aria-expanded',open);el('group-'+b.dataset.group).hidden=!open;shut[open?'delete':'add'](b.dataset.group);localStorage.setItem('folded',[...shut].join(','));return}
+  if(!WIDE.matches&&side.classList.contains('pinned')&&(!side.contains(e.target)||e.target.closest('a')))pin(false);
+});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;if(!WIDE.matches&&el('side')?.classList.contains('pinned'))pin(false);else if(!el('side')?.classList.contains('pinned'))tuck()});
+document.addEventListener('mouseout',e=>{const p=e.target.closest?.('.panel');if(p&&!p.contains(e.relatedTarget))untuck()});
+document.addEventListener('focusout',e=>{const p=e.target.closest?.('.panel');if(p&&!p.contains(e.relatedTarget))untuck()});
+WIDE.addEventListener('change',()=>{pin(WIDE.matches&&localStorage.getItem('menu')==='open');untuck()});
 let turn=0,shown=null;
 async function render(){
   if(!me)return;const mine=++turn,[p,id]=com?route():['communities'],key=p+'/'+(id??'');let html;
@@ -808,7 +860,8 @@ async function render(){
   el('main').innerHTML=html;
   const tab=myTabs().find(t=>t[3].includes(p))??TABS[0];
   document.title=com&&p!=='communities'?`${tab[1]} - ${com.name}`:'Fixlog';
-  document.querySelectorAll('header nav a').forEach(a=>p!=='communities'&&a.getAttribute('href')==='#/'+tab[0]?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const at='#/'+p,area='#/'+tab[0];
+  document.querySelectorAll('.side a').forEach(a=>{const h=a.getAttribute('href'),on=p!=='communities'&&(h===at||h===area&&!!a.closest('.tabs'));on?a.setAttribute('aria-current',h===at?'page':'true'):a.removeAttribute('aria-current')});
   if(shown!==key){scrollTo(0,0);shown=key}
 }
 addEventListener('hashchange',()=>{checkVersion();render()});
@@ -822,8 +875,8 @@ async function boot(){
   view=com?.can_board?(board()?'board':'resident'):null;
   const others=me.communities.length>1||me.can_create;
   el('app').innerHTML=`<header class="${board()?'as-board':''}"><div class="bar"><a class="logo" href="#/home">${esc(com?.name??'Fixlog')}</a>${com&&others?'<a class="soft" href="#/communities">Switch</a>':''}
-   <div class="who"><span title="Signed in as ${esc(me.user.email)}">${esc(me.user.name||me.user.email)}</span>${com?.can_board?`<div class="view" role="group" aria-label="View">${[['resident','Resident'],['board','Board']].map(([k,t])=>`<button data-do="setView" data-view="${k}" aria-pressed="${k===view}">${t}</button>`).join('')}</div>`:''}<button class="quiet" data-do="logout">Log out</button></div></div>
-   ${com?`<nav aria-label="Main">${myTabs().map(t=>`<a href="#/${t[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg>${t[1]}${t[0]==='announcements'?'<span class="count" id="news" hidden></span>':''}</a>`).join('')}</nav>`:''}</header><main id="main"></main>`;
+   <div class="who"><span title="Signed in as ${esc(me.user.email)}">${esc(me.user.name||me.user.email)}</span>${com?.can_board?`<div class="view" role="group" aria-label="View">${[['resident','Resident'],['board','Board']].map(([k,t])=>`<button data-do="setView" data-view="${k}" aria-pressed="${k===view}">${t}</button>`).join('')}</div>`:''}<button class="quiet" data-do="logout">Log out</button></div></div></header>
+   <div class="shell">${com?sideMenu():''}<main id="main"></main></div>`;
   if(com&&member())api('GET',`/orgs/${ORG}/announcements`).then(r=>setNews(r.announcements.filter(a=>a.is_new).length)).catch(()=>{});
   await render();
 }
