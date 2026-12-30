@@ -12,11 +12,11 @@ export const schemaSql = readFileSync(new URL('./schema.sql', import.meta.url), 
 const STATUSES = ['submitted', 'acknowledged', 'scheduled', 'done'];
 // Categories depend on the kind of org, so the ticket engine itself stays generic.
 const CATEGORIES = {
-  hoa: ['Plumbing', 'Electrical', 'Building exterior', 'Landscaping', 'Gates and parking', 'Pool and amenities', 'Other'],
+  hoa: HOA_TYPES,
   trades: ['Repair', 'Quote', 'Other'],
 };
-const categoriesFor = (org) => org.categories ? JSON.parse(org.categories) : CATEGORIES[org.kind] ?? ['Other'];
-const typesFor = (org) => [...new Set([...categoriesFor(org), 'Other'])]; // owners aren't asked for a type, so a report starts as Other and the board sorts it
+const categoriesFor = (org) => org.categories && org.categories !== JSON.stringify(OLD_TYPES) ? JSON.parse(org.categories) : CATEGORIES[org.kind] ?? ['Other'];
+const typesFor = (org) => [...new Set([...categoriesFor(org), 'Other'])]; // owners aren't asked for a type: Fixlog suggests one and the board can change it
 // Questions to the board travel the same road as repairs, so they get a receipt, a deadline and a conversation too.
 const REPORT = 'Report a rule violation';
 const TOPICS = ['Account or balance', 'Documents', 'Rules', REPORT, 'Approval for a change to my home', 'Meetings and voting', 'Feedback', 'Something else'];
@@ -36,6 +36,7 @@ import { registerMail } from './mail.js';
 import { registerIntake } from './intake.js';
 import { registerDues } from './dues.js';
 import { registerPay } from './pay.js';
+import { HOA_TYPES, OLD_TYPES, suggestType } from './types.js';
 
 // Fingerprint of the server's code on disk.
 function codeVersion(dir) {
@@ -194,7 +195,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const id = randomUUID();
     const b = { ...req.body, title: req.body.title.trim() };
     if (!b.title) return reply.code(400).send({ error: 'title is required' });
-    const category = b.category ?? 'Other';
+    const category = b.category ?? suggestType(b.title, categoriesFor(org));
     if (b.category !== undefined && ![...categoriesFor(org), ...TOPICS].includes(category)) return reply.code(400).send({ error: 'unknown category' });
     const board = u.role === 'board';
     if (b.lot_id) {

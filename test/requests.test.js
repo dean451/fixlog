@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, schemaSql } from '../src/app.js';
 import { seed } from '../src/seed.js';
+import { HOA_TYPES, OLD_TYPES, suggestType } from '../src/types.js';
 
 async function setup(opts = {}) {
   const pool = await freshPool();
@@ -98,11 +99,26 @@ test('conversation: replies acknowledge, notes stay internal, unread is tracked'
   assert.equal((await app.inject({ method: 'POST', url: `${url}/messages`, payload: { body: 'x' } })).statusCode, 401);
 });
 
+test('a type is suggested from the words, and only from the list this community uses', async () => {
+  for (const [words, type] of [['Water leaking under the kitchen sink', 'Water leak'], ['Toilet is clogged', 'Plumbing'], ['Roof leaking over unit 12', 'Roof and gutters'], ['Light out by the stairs', 'Lighting'], ['Front gate stuck open', 'Gates, fences and locks'],
+    ['Smells like gas in the hallway', 'Fire and life safety'], ['Big puddle by building 3', 'Drainage and standing water'], ['Dumpster overflowing', 'Trash and cleaning'], ['Car parked in my spot', 'Parking and towing'], ['Loose railing on the second floor', 'Stairs, railings and walkways'],
+    ['Water heater not working', 'Plumbing'], ['AC is blowing warm air', 'Heating and cooling'], ['Tree branch about to fall', 'Landscaping and trees'], ['Sprinklers run all night', 'Landscaping and trees'], ['Pool is green', 'Pool and shared areas'], ['Roaches in the laundry room', 'Pests and animals'], ['Mailbox lock broken', 'Mailboxes and packages'],
+    ['Window will not close', 'Windows and doors'], ['Paint peeling near the entrance', 'Walls, siding and paint'], ['No power in half the kitchen', 'Electrical'], ['Something strange happened', 'Other'], ['Important: plants look sad', 'Other']]) assert.equal(suggestType(words, HOA_TYPES), type, words);
+  assert.equal(suggestType('Pool is green', ['Plumbing', 'Other']), 'Other');
+  for (const t of HOA_TYPES) assert.ok(t.length <= 60);
+  // Saving settings without touching the list keeps the usual one, so later improvements still arrive.
+  const { board } = await setup(), c = '/orgs/hoa1/community', types = async () => (await board('GET', c)).json().info.categories;
+  assert.equal((await board('PATCH', c, { categories: OLD_TYPES })).statusCode, 200);
+  assert.deepEqual(await types(), HOA_TYPES);
+  await board('PATCH', c, { categories: ['Boats'] });
+  assert.deepEqual(await types(), ['Boats', 'Other']);
+});
+
 test('an owner reports in one line, and the board sees their unit and picks the type', async () => {
   const { ann, board, file } = await setup();
   const id = await file(ann, { title: 'Water leaking under the kitchen sink' });
   const t = (await board('GET', `/tickets/${id}`)).json().ticket;
-  assert.deepEqual([t.category, t.lot_id, t.from_units.length > 0, t.types.includes('Plumbing')], ['Other', null, true, true]);
+  assert.deepEqual([t.category, t.lot_id, t.from_units.length > 0, t.types.includes('Plumbing')], ['Water leak', null, true, true]);
   assert.equal((await board('PATCH', `/tickets/${id}`, { category: 'Nonsense' })).statusCode, 400);
   assert.equal((await board('PATCH', `/tickets/${id}`, { category: 'Plumbing' })).json().category, 'Plumbing');
   assert.equal((await ann('PATCH', `/tickets/${id}`, { category: 'Other' })).statusCode, 403);

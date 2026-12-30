@@ -3,6 +3,7 @@
 // Each service gets a key of its own, which can file requests for one community and do nothing else. It can't read anything.
 // A caller is never verified, so nothing a caller says gives anyone access: these requests are for the board only.
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { suggestType } from './types.js';
 
 const PER_HOUR = 60; // for each key, so a leaked key or a looping agent can't bury the board
 const URGENT_HOURS = 1; // an urgent request is overdue without a reply this soon
@@ -61,7 +62,7 @@ export async function registerIntake(app, { pool, access, audit, log, alert, get
     const said = { name: clean(b.caller_name, 200), phone: clean(b.caller_phone, 50), unit: clean(b.unit, 100), type: clean(b.category, 60) };
     const matches = said.unit && unitKey(said.unit) ? (await q('SELECT id, address FROM lots WHERE org_id=$1', [org.id])).filter(l => unitKey(l.address) === unitKey(said.unit)) : [];
     const lot = matches.length === 1 ? matches[0] : null;
-    const category = categoriesFor(org).find(c => c.toLowerCase() === said.type.toLowerCase()) ?? 'Other';
+    const category = categoriesFor(org).find(c => c.toLowerCase() === said.type.toLowerCase()) ?? suggestType(title, categoriesFor(org));
     const description = [clean(b.details, 4000), said.phone && `Call back: ${said.phone}`, said.unit && !lot && `Unit, as the caller said it: ${said.unit}`].filter(Boolean).join('\n\n');
     const id = randomUUID(), due = new Date(now + (urgent ? Math.min(URGENT_HOURS, org.sla_hours) : org.sla_hours) * 36e5);
     await pool.query(`INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, created_at, due_at, lot_id, category, client_id, on_behalf, fix_by, urgent, intake_key)
