@@ -1,0 +1,48 @@
+# Tests every pull request into main, then merges it if they pass. A draft is tested but never merged, so use one to hold
+# something back. GitHub doesn't let this merge a change to the files in this folder: those are merged by hand.
+# The "main" ruleset on GitHub requires the job named "test" and a pull request, so renaming that job blocks every merge.
+# Pull requests from forks are tested but never merged from here.
+name: Pull request
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency: # a newer push replaces the run for the older one
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17 # the same as compose.yaml
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: fixlog_test } # exists only for this run
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: npm test, on real Postgres
+        run: npm test
+        env: { TEST_DATABASE_URL: "postgres://postgres:test@127.0.0.1:5432/fixlog_test" }
+  merge:
+    needs: test
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write, pull-requests: write }
+    steps:
+      # Only the commit that was tested. If something newer was pushed meanwhile, this stops and the newer run decides.
+      - run: gh pr merge "$PR" --squash --delete-branch --match-head-commit "$TESTED"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TESTED: ${{ github.event.pull_request.head.sha }}
