@@ -79,6 +79,7 @@ Fixlog exists to lower what owners pay. It has no fees for members, and nothing 
 ## Running a meeting
 - **Voting rules** (Manage > Voting rules): quorum, proxy deadline, who can vote, and online voting off/trial/binding. Locked while a meeting is open.
 - **Units and owners** (Manage > Units): add or rename units, ownership shares, owner emails, and who is current on assessments.
+- **Calendar** (Meetings > Upcoming): a month at a time, with the days of meetings filled in. Tap one to open the meeting.
 - **Voting** (Meetings > Voting): everything to vote on now, coming up, and decided.
 - **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered at the front desk.
 - **Front desk** (open the meeting > Front desk, board only): check people in, enter paper proxies and paper ballots, undo mistakes. Every entry records which board member made it. Keep the paper originals.
