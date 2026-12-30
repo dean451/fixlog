@@ -34,7 +34,7 @@ test('audit chain survives simultaneous check-ins and still detects edits', asyn
   const users = [];
   for (let i = 0; i < 10; i++) users.push(await user(`u${i}@x.com`));
   const id = await openNew(users[0], { title: 'M' });
-  const rs = await Promise.all(users.map((u, i) => call(u, 'POST', `/meetings/${id}/checkin`, { lot_id: `lot${101 + i}` })));
+  const rs = await Promise.all(users.map((_, i) => call(users[0], 'POST', `/meetings/${id}/desk/checkin`, { lot_id: `lot${101 + i}`, as: 'owner', name: 'X' })));
   assert.ok(rs.every(r => r.statusCode === 200));
   assert.deepEqual(await verify(app), { ok: true });
   await pool.query("UPDATE audit SET detail='{}' WHERE id=4");
@@ -53,7 +53,7 @@ test('proxies carry through every adjournment, and a replacement ends the old on
   assert.equal((await call(owner, 'POST', `/meetings/${m3}/proxy`, { lot_id: 'lot102', proxy_email: 'd@x.com', proxy_name: 'D', signature: 'B Owner', agree: true })).statusCode, 201);
   assert.equal(await holds(old), false);
   assert.equal(await holds(next), true);
-  assert.equal((await call(old, 'POST', `/meetings/${m3}/checkin`, { lot_id: 'lot102' })).statusCode, 403);
+  assert.equal((await call(board, 'GET', `/meetings/${m3}/desk`)).json().units.find(x => x.id === 'lot102').proxy.holder, 'D');
   assert.equal((await call(owner, 'POST', `/meetings/${m1}/proxy`, { lot_id: 'lot102', proxy_email: 'c@x.com', proxy_name: 'C', signature: 'B Owner', agree: true })).statusCode, 409); // adjourned
 });
 

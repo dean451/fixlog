@@ -113,7 +113,7 @@ Fixlog can't collect real money yet. Bank payments and autopay work in the demo 
 
 ## Costs down, records open
 Fixlog exists to lower what owners pay. It has no fees for members, and nothing here should add one.
-- **Who gets paid** (Community): every company the community pays and every fee owners pay on top of dues. Owners see each line, and each change or removal stays listed.
+- **Who gets paid** (Community): every company the community pays and every fee owners pay on top of dues. Owners see each line, and each change or removal stays listed. Charts show where dues go, the largest payments and how prices changed over 12 months.
 - **Selling a unit** (Requests): a free resale packet. The board answers the questions once, and later packets start from those answers. The questions follow Texas Property Code 82.157 for condominiums, so have an attorney check the first one.
 - **Download my data** (My unit) and **Download everything** (Manage > Community): one click, as spreadsheets, JSON and original files. An export holds only what that person can already see, and never how a unit voted.
 
@@ -122,8 +122,8 @@ Fixlog exists to lower what owners pay. It has no fees for members, and nothing 
 - **Units and owners** (Manage > Units): add or rename units, ownership shares, owner emails, and who is current on assessments.
 - **Calendar** (Meetings > Upcoming): a month at a time, with the days of meetings filled in. Tap one to open the meeting.
 - **Voting** (Meetings > Voting): everything to vote on now, coming up, and decided.
-- **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered at the front desk.
-- **Front desk** (open the meeting > Front desk, board only): check people in, enter paper proxies and paper ballots, undo mistakes. Every entry records which board member made it. Keep the paper originals.
+- **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered on the sign-in sheet.
+- **Sign-in sheet** (open the meeting > Sign-in sheet, board only): works like the paper one at the door. The board signs in each unit as people arrive, and anyone joining by phone or video from the call. Tick several units to sign them in together. Owners can't sign themselves in. It counts units rather than heads, says who came by proxy, and prints for the minutes, or blank before the meeting. Paper proxies and paper ballots are entered here too, and mistakes undone. Every entry records which board member made it. Keep the paper originals.
 
 Run one server process per database: the audit log, check-ins and votes are queued in memory.
 
@@ -131,5 +131,5 @@ Run one server process per database: the audit log, check-ins and votes are queu
 An agenda item can be an election, counted one of two ways, chosen when the meeting is created:
 - **Most votes wins:** any number of seats, one vote per seat for each unit.
 - **Ranked choice:** one seat, instant runoff.
-Votes are weighed by ownership share. Owners nominate themselves or a neighbor (the board confirms neighbors agreed), and the ballot locks at the first vote. Results stay hidden, from the board too, until voting ends. Ties that affect the outcome are reported, never broken. Rankings work online, on proxies and for paper ballots typed in at the front desk. The counting is in src/election.js.
+Votes are weighed by ownership share. Owners nominate themselves or a neighbor (the board confirms neighbors agreed), and the ballot locks at the first vote. Results stay hidden, from the board too, until voting ends. Ties that affect the outcome are reported, never broken. Rankings work online, on proxies and for paper ballots typed in on the sign-in sheet. The counting is in src/election.js.
 Votes are hidden in the app but stored, so these are not secret ballots. Have an attorney confirm the method and the ballot rules fit your bylaws before a binding election.

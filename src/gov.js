@@ -129,16 +129,17 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
   // Quorum: ownership share of checked-in lots (own or by proxy) vs. the requirement for the current step.
   // LEGAL: when only owners current on assessments may vote, a unit that is behind is left out of "present" but stays in
   // the total. That is the cautious reading, since it never makes quorum easier. Confirm it against the bylaws.
+  // LEGAL: units that join by phone or video count the same as units in the room. Confirm the bylaws allow it.
   async function quorum(m) {
     const org = await one('SELECT * FROM orgs WHERE id=$1', [m.org_id]);
     const pct = JSON.parse(m.quorum_steps)[m.step], steps = JSON.parse(m.quorum_steps).length;
     const lots = await q('SELECT id, weight, good_standing FROM lots WHERE org_id=$1', [m.org_id]);
-    const inIds = new Set((await q('SELECT lot_id FROM checkins WHERE meeting_id=$1', [m.id])).map(c => c.lot_id));
-    const here = lots.filter(l => inIds.has(l.id) && (l.good_standing || !org.require_current));
+    const seats = new Map((await q('SELECT lot_id, method, remote FROM checkins WHERE meeting_id=$1', [m.id])).map(c => [c.lot_id, c]));
+    const here = lots.filter(l => seats.has(l.id) && (l.good_standing || !org.require_current));
     const sum = a => a.reduce((s, l) => s + l.weight, 0);
     const present = sum(here), total = sum(lots);
     return {
-      present, total, units_present: here.length, units_total: lots.length, equal_shares: lots.every(l => l.weight === lots[0].weight),
+      present, total, units_present: here.length, units_total: lots.length, units_proxy: here.filter(l => seats.get(l.id).method === 'proxy').length, units_remote: here.filter(l => seats.get(l.id).remote).length, equal_shares: lots.every(l => l.weight === lots[0].weight),
       required_pct: pct, more_than: org.quorum_strict,
       met: total > 0 && (org.quorum_strict ? present * 100 > total * pct : present * 100 >= total * pct),
       has_next_step: m.step + 1 < steps,
@@ -235,8 +236,8 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     const seen = new Set(own.map(l => l.id)), held = [];
     for (const p of live.filter(x => x.proxy_email === u.email && !seen.has(x.lot_id)))
       held.push({ ...(await one('SELECT * FROM lots WHERE id=$1', [p.lot_id])), via: 'proxy', proxy: brief(p) });
-    const ci = new Map((await q('SELECT lot_id, method FROM checkins WHERE meeting_id=$1', [m.id])).map(c => [c.lot_id, c.method]));
-    return [...own, ...held].map(l => ({ ...l, checked_in: ci.has(l.id), owner_here: ci.get(l.id) === 'owner', blocked: org.require_current && !l.good_standing }));
+    const ci = new Map((await q('SELECT lot_id, method, remote FROM checkins WHERE meeting_id=$1', [m.id])).map(c => [c.lot_id, c]));
+    return [...own, ...held].map(l => ({ ...l, checked_in: ci.has(l.id), owner_here: ci.get(l.id)?.method === 'owner', remote: !!ci.get(l.id)?.remote, blocked: org.require_current && !l.good_standing }));
   }
   async function ctx(req, reply) {
     if (!(await me(req))) { bad(reply, 401, 'login required'); return {}; }
@@ -312,20 +313,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     for (const m of await q("SELECT * FROM meetings WHERE org_id=$1 AND status<>'adjourned' ORDER BY starts_at, id", [req.params.orgId])) meetings.push(await meetingView(u, m));
     return { meetings };
   });
-  app.post('/meetings/:id/checkin', oneAtATime(async (req, reply) => {
-    const { u, m } = await ctx(req, reply); if (!u) return;
-    if (m.status !== 'open') return bad(reply, 409, 'meeting is not open');
-    const lot = (await actable(u, m)).find(l => l.id === req.body?.lot_id);
-    if (!lot) return bad(reply, 403, 'you cannot act for that lot');
-    if (lot.blocked) return bad(reply, 403, 'this unit is behind on assessments, so it cannot vote');
-    if (!lot.checked_in) {
-      await pool.query('INSERT INTO checkins (meeting_id,lot_id,method,user_id) VALUES ($1,$2,$3,$4)', [m.id, lot.id, lot.via, u.id]);
-      await audit('checkin', { meeting: m.id, lot: lot.id, by: u.id, via: lot.via, proxy: lot.proxy?.id });
-    } else if (lot.via === 'owner') { // an owner who turns up after their proxy is there in person from now on
-      await pool.query('UPDATE checkins SET method=$1, user_id=$2 WHERE meeting_id=$3 AND lot_id=$4', ['owner', u.id, m.id, lot.id]);
-    }
-    return quorum(m);
-  }));
+  // Nobody signs themselves in: the board does it at the door, or from the call for people on the phone or video (see the desk below).
 
   const instructionsOk = (ins, scope, items) => ins !== null && typeof ins === 'object' && !Array.isArray(ins)
     && Object.entries(ins).every(([k, v]) => items.some(i => i.root_id === k && cleanChoice(i, v)))
@@ -391,7 +379,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     return { ok: true };
   });
 
-  // ---- Front desk: the board acts for people who are in the room or sent paper, whether or not they have an account.
+  // ---- The sign-in sheet: the board acts for people who are in the room or sent paper, whether or not they have an account.
   // Everything records which board member entered it. LEGAL: the desk must check who people are, and that they own the
   // unit or hold its proxy. Keep the paper ballots and proxies: they are the originals, and these entries are the copy.
   const desk = (method, path, fn) => app[method](`/meetings/:id/desk${path}`, oneAtATime(async (req, reply) => {
@@ -409,6 +397,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
   desk('get', '', async ({ m }) => {
     const org = await one('SELECT * FROM orgs WHERE id=$1', [m.org_id]);
     const owners = await q('SELECT o.lot_id, o.email, w.name FROM lot_owners o LEFT JOIN users w ON w.email=o.email');
+    const people = await q("SELECT p.lot_id, p.name FROM people p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.relation='Owner' ORDER BY p.name", [m.org_id]);
     const seats = await q('SELECT * FROM checkins WHERE meeting_id=$1', [m.id]), live = await liveProxies(m), { final, ...meeting } = m;
     const votes = await q('SELECT v.item_id, v.lot_id, v.source FROM votes v JOIN items i ON i.id=v.item_id WHERE i.meeting_id=$1', [m.id]);
     const lots = await q('SELECT * FROM lots WHERE org_id=$1', [m.org_id]);
@@ -418,26 +407,27 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
         const seat = seats.find(s => s.lot_id === l.id), p = live.find(x => x.lot_id === l.id);
         // Which items a unit has voted on, never how.
         return { id: l.id, address: l.address, blocked: org.require_current && !l.good_standing, owners: owners.filter(o => o.lot_id === l.id).map(o => o.name && o.name !== o.email ? `${o.name} (${o.email})` : o.email),
-          seat: seat ? { method: seat.method, attendee: seat.attendee, desk: seat.desk } : null, proxy: p ? brief(p) : null,
+          names: [...new Set([...owners.filter(o => o.lot_id === l.id && o.name && o.name !== o.email).map(o => o.name), ...people.filter(x => x.lot_id === l.id).map(x => x.name)])],
+          seat: seat ? { method: seat.method, attendee: seat.attendee, desk: seat.desk, remote: seat.remote } : null, proxy: p ? brief(p) : null,
           voted: votes.filter(v => v.lot_id === l.id).map(v => v.item_id), desk_votes: votes.filter(v => v.lot_id === l.id && v.source === 'desk').length };
       }) };
   });
   desk('post', '/checkin', async ({ u, m, b, lot, reply, proxy, seat, votes }) => {
     if (m.status !== 'open') return bad(reply, 409, 'meeting is not open');
     if (!['owner', 'proxy'].includes(b.as)) return bad(reply, 400, 'say whether this is the owner or their proxy');
-    if (!text(b.name, 200)) return bad(reply, 400, 'enter the name of the person at the desk');
+    if (!text(b.name, 200)) return bad(reply, 400, 'enter the name of the person signing in');
     if ((await one('SELECT require_current FROM orgs WHERE id=$1', [m.org_id])).require_current && !lot.good_standing) return bad(reply, 403, 'this unit is behind on assessments, so it cannot vote');
     if (b.as === 'proxy' && !proxy) return bad(reply, 409, 'no active proxy for this unit');
     // The one change allowed to an existing check-in: the owner turns up after their proxy did.
-    if (seat && !(seat.method === 'proxy' && b.as === 'owner')) return bad(reply, 409, 'this unit is already checked in');
-    if (seat) await pool.query('UPDATE checkins SET method=$1, user_id=$2, attendee=$3, desk=true WHERE meeting_id=$4 AND lot_id=$5', ['owner', u.id, b.name.trim(), m.id, lot.id]);
-    else await pool.query('INSERT INTO checkins (meeting_id,lot_id,method,user_id,attendee,desk) VALUES ($1,$2,$3,$4,$5,true)', [m.id, lot.id, b.as, u.id, b.name.trim()]);
-    await audit('checkin', { meeting: m.id, lot: lot.id, by: u.id, via: b.as, desk: true, attendee: b.name.trim(), proxy: b.as === 'proxy' ? proxy.id : undefined, votes_already_cast: votes.length || undefined });
+    if (seat && !(seat.method === 'proxy' && b.as === 'owner')) return bad(reply, 409, 'this unit is already signed in');
+    if (seat) await pool.query('UPDATE checkins SET method=$1, user_id=$2, attendee=$3, desk=true, remote=$6 WHERE meeting_id=$4 AND lot_id=$5', ['owner', u.id, b.name.trim(), m.id, lot.id, b.remote === true]);
+    else await pool.query('INSERT INTO checkins (meeting_id,lot_id,method,user_id,attendee,desk,remote) VALUES ($1,$2,$3,$4,$5,true,$6)', [m.id, lot.id, b.as, u.id, b.name.trim(), b.remote === true]);
+    await audit('checkin', { meeting: m.id, lot: lot.id, by: u.id, via: b.as, desk: true, remote: b.remote === true || undefined, attendee: b.name.trim(), proxy: b.as === 'proxy' ? proxy.id : undefined, votes_already_cast: votes.length || undefined });
     return quorum(m);
   });
   desk('post', '/checkin/undo', async ({ u, m, lot, reply, seat, votes }) => {
-    if (!seat) return bad(reply, 409, 'this unit is not checked in');
-    if (votes.length) return bad(reply, 409, 'this unit has voted, so its check-in stays');
+    if (!seat) return bad(reply, 409, 'this unit is not signed in');
+    if (votes.length) return bad(reply, 409, 'this unit has voted, so its sign-in stays');
     await pool.query('DELETE FROM checkins WHERE meeting_id=$1 AND lot_id=$2', [m.id, lot.id]);
     await audit('checkin_undone', { meeting: m.id, lot: lot.id, by: u.id, was: seat.method, attendee: seat.attendee });
     return quorum(m);
