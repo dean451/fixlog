@@ -280,11 +280,18 @@ const personForm=(unit,p)=>`<form data-submit="savePerson" data-unit="${esc(unit
   <label class="f">Phone<input name="phone" type="tel" maxlength="50" value="${esc(p.phone)}"></label><label class="f">Email<input name="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div>
   <fieldset><legend>Neighbors can see</legend>${[['share_name','Name and unit'],['share_phone','Phone'],['share_email','Email']].map(([k,t])=>`<label class="opt"><input type="checkbox" name="${k}" data-change="share" ${p[k]?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
   <div class="row"><button class="main">Save</button>${p.id?`<button type="button" class="quiet" data-do="dropPerson" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Remove</button>`:''}</div></form>`;
+// A button to a board page. In resident view it changes to board view first. Owners don't get it.
+const forBoard=(page,text,main)=>com?.can_board?`<a class="btn ${main?'main':''}" href="#/${page}" ${board()?'':'data-do="boardGo"'}>${text}</a>`:'';
+// Drafts the board can start from. Nothing is saved until someone checks one against the community's own documents, fills
+// in the blanks and presses Save. LEGAL: these are plain-word summaries, never the rule itself.
+const RULE_IDEAS=[['Pets','Dogs on a leash','Keep dogs on a leash in shared areas, and pick up after them.'],['Noise','Quiet hours','Please keep noise down from ___ PM to ___ AM.'],['Parking','Where to park','Each unit has ___ parking spaces. Visitors park ___.'],['Trash','Trash and bulky items','Put trash inside the dumpster and close the lid. Bulky items go out only on ___.'],['Changes to your home','Ask before changing the outside','Get written approval from the board before changing anything outside your unit, such as doors, windows, patios or satellite dishes.'],['Pool','Pool rules','The pool is open ___ to ___. No glass by the water. Children under ___ need an adult with them.'],['Leasing','Renting out your unit','Tell the board before a tenant moves in. Leases must be at least ___ months.'],['Balconies and patios','What can be outside','Keep walkways clear. Grills are ___.']];
+const INFO_IDEAS=[['Trash and recycling','Trash is picked up on ___. Recycling is picked up on ___. The dumpsters are ___.'],['Water shutoff','The shutoff for your unit is ___. The main shutoff for the building is ___.'],['Mail and packages','The mailboxes are ___. For a lost mailbox key, ___.'],['Gate and access codes','To get a gate code, fob or key, contact ___. Never post codes here.'],['Insurance: who covers what','The association\'s policy covers ___. Your own policy should cover ___.'],['Moving in or out','Tell the board ___ days before. Moving trucks can park ___.']];
+const ideas=(what,used)=>(what==='rule'?RULE_IDEAS.map(x=>x[1]):INFO_IDEAS.map(x=>x[0])).map((t,i)=>[t,i]).filter(([t])=>!used.some(u=>u.title===t)).map(([t,i])=>forBoard(`edit-${what}/idea${i}`,t)).join('');
 async function entryForm(what,id){
   if(!board())throw new Error('board only');
-  const rule=what==='house-rules',list=Object.values(await api('GET',`/orgs/${ORG}/${what}`))[0],x=id?list.find(r=>r.id===id):{};
+  const rule=what==='house-rules',list=Object.values(await api('GET',`/orgs/${ORG}/${what}`))[0],idea=/^idea(\d+)$/.exec(id??'')&&(rule?RULE_IDEAS:INFO_IDEAS.map(i=>['',...i]))[id.slice(4)],x=idea?{topic:idea[0],title:idea[1],body:idea[2]}:id?list.find(r=>r.id===id):{};if(idea)id=null;
   if(!x)throw new Error('That page was removed.');
-  return `<div><a href="#/documents">Back to rules and documents</a></div><h1>${id?'Edit':'Add'} ${rule?(id?'rule':'a rule'):'community information'}</h1><form class="card" data-submit="saveEntry" data-what="${what}" data-id="${esc(id??'')}">
+  return `<div><a href="#/documents">Back to rules and documents</a></div><h1>${id?'Edit':'Add'} ${rule?(id?'rule':'a rule'):'community information'}</h1><form class="card" data-submit="saveEntry" data-what="${what}" data-id="${esc(id??'')}">${idea?`<p class="read"><b>This is a draft, not your ${rule?'rule':'information'} yet.</b> Fill in the blanks, check it against your own documents, and change anything that doesn't match.</p>`:''}
    ${rule?`<label class="f">Topic<input name="topic" list="topics" required maxlength="60" placeholder="Pets" value="${esc(x.topic)}"></label><datalist id="topics">${[...new Set(list.map(r=>r.topic))].map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`:''}
    <label class="f">Title<input name="title" required maxlength="200" ${rule?'':'placeholder="Trash and recycling"'} value="${esc(x.title)}"></label><label class="f">${rule?'The rule, in plain words':'Details'}<textarea name="body" rows="6" required maxlength="5000">${esc(x.body)}</textarea></label>
    ${rule?`<label class="f">Where it comes from (optional)<input name="source" maxlength="200" placeholder="Rules and Regulations, section 4" value="${esc(x.source)}"></label>`:''}<div><button class="main">Save</button></div></form>`}
@@ -303,21 +310,24 @@ const clock=d=>new Date(d).toLocaleTimeString([],{hour:'numeric',minute:'2-digit
 function agendaDays(meetings,events){
   const today=new Date();today.setHours(0,0,0,0);
   return [...meetings.filter(m=>['open','scheduled'].includes(m.status)&&m.starts_at).map(m=>({at:m.starts_at,end:m.starts_at,html:x=>dayRow(m.starts_at,`<a href="#/meeting/${m.id}"><b>${esc(m.title)}</b></a>`,`${clock(m.starts_at)}, meeting`)})),
-   ...events.map(e=>({at:e.starts_at,end:e.ends_at??e.starts_at,html:edit=>dayRow(e.starts_at,`<b>${esc(e.title)}</b>`,`${clock(e.starts_at)}${e.ends_at?` to ${new Date(e.ends_at).toDateString()===new Date(e.starts_at).toDateString()?clock(e.ends_at):when(e.ends_at)}`:''}${e.place?`, ${esc(e.place)}`:''}${e.details?`<div class="pre">${esc(e.details)}</div>`:''}`,edit?`<button class="quiet" data-do="remove" data-what="calendar" data-id="${e.id}" data-name="${esc(e.title)}">Remove</button>`:'')}))]
+   ...events.map(e=>({at:e.starts_at,end:e.ends_at??e.starts_at,html:edit=>dayRow(e.starts_at,`<b id="event-${e.id}" tabindex="-1">${esc(e.title)}</b>`,`${clock(e.starts_at)}${e.ends_at?` to ${new Date(e.ends_at).toDateString()===new Date(e.starts_at).toDateString()?clock(e.ends_at):when(e.ends_at)}`:''}${e.place?`, ${esc(e.place)}`:''}${e.details?`<div class="pre">${esc(e.details)}</div>`:''}`,edit?`<button class="quiet" data-do="remove" data-what="calendar" data-id="${e.id}" data-name="${esc(e.title)}">Remove</button>`:'')}))]
    .filter(x=>new Date(x.end)>=today).sort((a,b)=>new Date(a.at)-new Date(b.at))}
 function setNews(n){const c=el('news');if(c){c.hidden=!n;c.textContent=n;c.setAttribute('aria-label',`${n} new`)}}
 const newsCard=(a,edit)=>`<article class="card"><div class="row between"><h2>${esc(a.title)}</h2><span class="row">${a.pinned?'<span class="tag">Pinned</span>':''}${a.is_new?'<span class="tag new">New</span>':''}</span></div><p class="pre">${esc(a.body)}</p>
   <div class="row between soft"><span>${a.author?`${esc(a.author)}, `:''}${when(a.created_at)}</span>${edit?`<button class="quiet" data-do="remove" data-what="announcements" data-id="${a.id}" data-name="${esc(a.title)}">Remove</button>`:''}</div></article>`;
-// A month at a time, with every meeting's day filled in. Past meetings stay on it, in grey.
-let monthShown=null,monthMeetings=[];
+// A month at a time, with the day of every meeting and event filled in. Past ones stay on it, in grey.
+let monthShown=null,monthMeetings=[],monthEvents=[];
 function monthView(){
   const now=new Date(),first=monthShown??new Date(now.getFullYear(),now.getMonth(),1),key=d=>new Date(d).toDateString(),days=new Map();
-  for(const m of monthMeetings)if(m.starts_at)days.set(key(m.starts_at),[...days.get(key(m.starts_at))??[],m]);
+  const put=(d,x)=>days.set(key(d),[...days.get(key(d))??[],x]);
+  for(const m of monthMeetings)if(m.starts_at)put(m.starts_at,m);
+  // An event over several days fills each of them in, up to two months.
+  for(const e of monthEvents){const d=new Date(e.starts_at),end=new Date(e.ends_at??e.starts_at);d.setHours(0,0,0,0);for(let i=0;i<62&&(i===0||d<end);i++,d.setDate(d.getDate()+1))put(d,{...e,event:true})}
   const cell=i=>{const d=new Date(first.getFullYear(),first.getMonth(),i);if(d.getMonth()!==first.getMonth())return '<td class="out"></td>';
     const list=(days.get(key(d))??[]).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),today=key(d)===key(now),past=!today&&d<now;
-    return `<td class="${list.length?'has':''} ${today?'today':''} ${past?'past':''}" ${today?'aria-current="date"':''}><time class="num" datetime="${d.toLocaleDateString('en-CA')}">${i}</time>${list.map(m=>`<a href="#/meeting/${m.id}" title="${esc(m.title)}" aria-label="${esc(`${m.title}, ${when(m.starts_at)}`)}">${esc(m.title)}<span>${clock(m.starts_at)}</span></a>`).join('')}</td>`};
+    return `<td class="${list.length?'has':''} ${today?'today':''} ${past?'past':''}" ${today?'aria-current="date"':''}><time class="num" datetime="${d.toLocaleDateString('en-CA')}">${i}</time>${list.map(m=>`<a ${m.event?`href="#/calendar" data-do="showEvent" data-id="${m.id}"`:`href="#/meeting/${m.id}"`} title="${esc(m.title)}" aria-label="${esc(`${m.title}, ${when(m.starts_at)}`)}">${esc(m.title)}<span>${clock(m.starts_at)}</span></a>`).join('')}</td>`};
   const start=1-first.getDay(),weeks=Math.ceil((first.getDay()+new Date(first.getFullYear(),first.getMonth()+1,0).getDate())/7),names=[...Array(7)].map((_,i)=>new Date(2023,0,i+1)); // 1 January 2023 was a Sunday
-  return `<section class="card month" id="month" aria-label="Meeting calendar"><div class="row between"><h2 aria-live="polite">${first.toLocaleDateString([],{month:'long',year:'numeric'})}</h2><div class="row"><button data-do="month" data-by="-1" aria-label="Previous month">&larr;</button><button data-do="month" data-by="0">Today</button><button data-do="month" data-by="1" aria-label="Next month">&rarr;</button></div></div>
+  return `<section class="card month" id="month" aria-label="Calendar"><div class="row between"><h2 aria-live="polite">${first.toLocaleDateString([],{month:'long',year:'numeric'})}</h2><div class="row"><button data-do="month" data-by="-1" aria-label="Previous month">&larr;</button><button data-do="month" data-by="0">Today</button><button data-do="month" data-by="1" aria-label="Next month">&rarr;</button></div></div>
    <table><thead><tr>${names.map(d=>`<th scope="col" aria-label="${d.toLocaleDateString([],{weekday:'long'})}">${d.toLocaleDateString([],{weekday:'short'})}</th>`).join('')}</tr></thead><tbody>${[...Array(weeks)].map((_,w)=>`<tr>${[...Array(7)].map((_,i)=>cell(start+w*7+i)).join('')}</tr>`).join('')}</tbody></table></section>`}
 const newMeeting=()=>board()?'<a class="btn main" href="#/new-meeting">New meeting</a>':'';
 const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
@@ -570,18 +580,22 @@ const pages={
   const folders=[...new Set(list.map(d=>d.folder))],find=(...t)=>`data-find="${esc(t.filter(Boolean).join(' ').toLowerCase())}"`;
   const entry=(x,what,edit,tag)=>`<details class="entry" ${find(x.topic,x.title,x.body,x.source)}><summary>${esc(x.title)}${tag?` <span class="tag">${esc(tag)}</span>`:''}</summary><p class="pre">${esc(x.body)}</p>${x.source?`<p class="soft">From ${esc(x.source)}</p>`:''}
     ${board()?`<div class="row"><a href="#/${edit}/${x.id}">Edit</a><button class="quiet" data-do="remove" data-what="${what}" data-id="${x.id}" data-name="${esc(x.title)}">Remove</button></div>`:''}</details>`;
+  const empty=!(list.length+rules.length+info.length),ruleIdeas=ideas('rule',rules),infoIdeas=ideas('info',info);
+  const start=com.can_board&&(empty||board())&&(ruleIdeas||infoIdeas)?`<details class="card" ${empty?'open':''}><summary>${empty?'Set up this page':'Ready-made drafts'}</summary><p class="read">Pick a draft, fill in the blanks and save it. Owners see nothing until you do.</p>
+    ${ruleIdeas?`<h2>Rules</h2><div class="row">${ruleIdeas}</div>`:''}${infoIdeas?`<h2>Good to know</h2><div class="row">${infoIdeas}</div>`:''}
+    ${empty?`<h2>Documents</h2><p>Worth adding first: the declaration, the bylaws, the full rules, this year's budget, the insurance certificate and recent meeting minutes.</p>${board()?'<p class="soft">Use "Add to this page" above.</p>':`<div>${forBoard('documents','Add documents')}</div>`}`:''}</details>`:'';
   const group=(name,html,extra='')=>html?`<section class="group"><h2>${esc(name)}</h2><div class="units">${html}</div>${extra}</section>`:'';
   return `${section('community','documents')}
-   <label class="f">Search rules, information and documents<input type="search" data-input="library" autocomplete="off" placeholder="pets, trash, minutes"></label>
+   ${empty?'':`<label class="f">Search rules, information and documents<input type="search" data-input="library" autocomplete="off" placeholder="pets, trash, minutes"></label>`}
    ${board()?`<details class="card"><summary>Add to this page</summary><div class="row"><a class="btn" href="#/edit-rule">Add a rule</a><a class="btn" href="#/edit-info">Add community information</a></div>
      <form data-submit="addDocs"><label class="f">Documents<input name="files" type="file" multiple required></label>
      <label class="f">Folder<input name="folder" list="folders" required maxlength="100" placeholder="Meeting minutes"></label><datalist id="folders">${[...new Set([...folders,...FOLDERS])].map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
      <label class="opt"><input name="private" type="checkbox"><span>Board only: owners can't see these</span></label><div><button class="main">Add documents</button></div></form></details>`:''}
-   <div id="library">${group('Good to know',info.map(x=>entry(x,'info','edit-info')).join(''))}
+   ${start}<div id="library">${group('Good to know',info.map(x=>entry(x,'info','edit-info')).join(''))}
     ${group('Rules',rules.map(x=>entry(x,'house-rules','edit-rule',x.topic)).join(''),'<p class="soft">These are short summaries. The recorded documents are what counts.</p>')}
     ${folders.map(f=>group(f,list.filter(d=>d.folder===f).map(d=>`<div class="line" ${find(d.folder,d.title,d.filename)}><div><a href="/orgs/${ORG}/documents/${d.id}" target="_blank" rel="noopener">${esc(d.title)}</a> ${d.board_only?'<span class="tag">Board only</span>':''}<br><span class="soft">${size(d.size)}, added ${new Date(d.created_at).toLocaleDateString([],{dateStyle:'medium'})}</span></div>
      ${board()?`<button class="quiet" data-do="remove" data-what="documents" data-id="${d.id}" data-name="${esc(d.title)}">Remove</button>`:''}</div>`).join(''))).join('')}</div>
-   <p id="nolib" role="status" ${list.length+rules.length+info.length?'hidden':''}>${list.length+rules.length+info.length?'Nothing matches that.':'Nothing here yet.'}</p>`},
+   <p id="nolib" role="status" ${list.length+rules.length+info.length?'hidden':''}>${list.length+rules.length+info.length?'Nothing matches that.':com.can_board?'':'The board has not added any rules or documents yet.'}</p>`},
  'edit-rule':id=>entryForm('house-rules',id),
  'edit-info':id=>entryForm('info',id),
  // ---- a unit's own page
@@ -694,8 +708,9 @@ const pages={
     <label class="f">Fix it by<input name="fixby" type="date" required min="${day(0)}" value="${day(14)}" style="max-width:12em"></label><label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label><div><button class="main">Open violation</button></div></form>`},
  async calendar(){
   const [{events},{meetings}]=await Promise.all([api('GET',`/orgs/${ORG}/calendar`),api('GET',`/orgs/${ORG}/meetings`)]),months=new Map();
+  monthMeetings=meetings;monthEvents=events;
   for(const d of agendaDays(meetings,events)){const k=new Date(d.at).toLocaleDateString([],{month:'long',year:'numeric'});months.set(k,[...months.get(k)??[],d])}
-  return `${section('community','calendar',board()?'<a class="btn main" href="#/new-event">Add event</a>':'')}${[...months].map(([k,l])=>`<h2>${k}</h2><div class="card" style="padding-block:6px"><div>${l.map(d=>d.html(board())).join('')}</div></div>`).join('')||'<p>Nothing planned.</p>'}`},
+  return `${section('community','calendar',board()?'<a class="btn main" href="#/new-event">Add event</a>':'')}${months.size?'':`<div class="row between"><p>Nothing planned.</p>${board()?'':forBoard('new-event','Add event')}</div>`}${monthView()}${[...months].map(([k,l])=>`<h2>${k}</h2><div class="card" style="padding-block:6px"><div>${l.map(d=>d.html(board())).join('')}</div></div>`).join('')}`},
  'new-event':()=>`<div><a href="#/calendar">Back to the calendar</a></div><h1>Add event</h1><form class="card" data-submit="addEvent"><label class="f">Title<input name="title" required maxlength="200"></label>
    <div class="two"><label class="f">Starts<input name="starts" type="datetime-local" required></label><label class="f">Ends (optional)<input name="ends" type="datetime-local"></label></div>
    <label class="f">Where (optional)<input name="place" maxlength="200"></label><label class="f">Details (optional)<textarea name="details" rows="3" maxlength="2000"></textarea></label>
@@ -703,6 +718,10 @@ const pages={
  async contacts(){
   const {info:c,people}=await api('GET',`/orgs/${ORG}/community`);
   const lines=[['Emergency',c.emergency&&tel(c.emergency)],['Phone',c.phone&&tel(c.phone)],['Email',c.email&&mail(c.email)],['Address',c.address&&esc(c.address)],['Website',c.website&&`<a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website)}</a>`]].filter(l=>l[1]);
+  // Made up, shown only to board members, and only while the page is empty. Never saved.
+  if(!lines.length&&!people.length&&!c.about)return `${section('community','contacts',board()?'':ASK.replace('class="btn"','class="btn main"'))}${com.can_board?`<div class="card"><h2>Add your contact details</h2><p class="read">Owners look here for who to call. Add an emergency number, an email address and the board members you want to list.</p><div>${forBoard('settings','Add contact details',true)}</div></div>
+   <section class="example"><h2>Example, not your contacts</h2><p class="read">Only board members see this example. It goes away once you add your own.</p><div class="cols"><div class="card"><h2>${esc(c.name)}</h2><table><tbody>${[['Emergency','555-0199'],['Phone','555-0100'],['Email','board@example.com'],['Address','100 Example Street']].map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card"><h2>Board and staff</h2><table><tbody>${[['Sam Rivera','President','president@example.com'],['Lee Chen','Treasurer','treasurer@example.com'],['Jo Park','Secretary','secretary@example.com']].map(([n,r,m])=>`<tr><td><b>${n}</b><br><span class="soft">${r}</span></td><td>${m}</td></tr>`).join('')}</tbody></table></div></div></section>`:'<p>The board has not added contact details yet. You can still ask the board a question.</p>'}`;
   return `${section('community','contacts',board()?'':ASK.replace('class="btn"','class="btn main"'))}<div class="cols"><div class="card"><div class="row between"><h2>${esc(c.name)}</h2>${board()?'<a href="#/settings">Edit</a>':''}</div>
     ${lines.length?`<table><tbody>${lines.map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">No contact details yet.</p>'}${c.about?`<p class="pre">${esc(c.about)}</p>`:''}</div>
    <div class="card"><h2>Board and staff</h2>${people.length?`<table><tbody>${people.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.role?`<br><span class="soft">${esc(p.role)}</span>`:''}</td><td>${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">Nobody listed yet.</p>'}</div></div>`},
@@ -761,7 +780,7 @@ const pages={
    ${v.attachments.length?`<details><summary>Proof of arrival for ${v.attachments.length} file${v.attachments.length>1?'s':''}</summary><ul class="log soft">${v.attachments.map(a=>`<li style="overflow-wrap:anywhere">${esc(a.filename)}, ${size(a.size)}, received ${when(a.created_at)}<br>SHA-256 ${a.sha256}</li>`).join('')}</ul></details>`:''}`},
  async meetings(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),rank={open:0,scheduled:1},list=meetings.filter(m=>m.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||new Date(a.starts_at??0)-new Date(b.starts_at??0));
-  monthMeetings=meetings;
+  monthMeetings=meetings;monthEvents=[];
   return `${section('meetings','meetings',newMeeting())}${list.length?'':'<p>No meetings are planned.</p>'}${monthView()}${list.map(meetingCard).join('')}`},
  async past(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),list=meetings.filter(m=>['closed','adjourned'].includes(m.status)).sort((a,b)=>new Date(b.starts_at??0)-new Date(a.starts_at??0));
@@ -948,6 +967,9 @@ const actions={
  dropPerson:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Their details are deleted from this unit.',ok:'Remove'}))return;await api('DELETE','/people/'+b.dataset.id);await render();toast('Removed.')},
  closeViolation:async b=>{const fixed=b.dataset.outcome==='fixed';if(!await ask({title:fixed?'Mark this as fixed?':'Withdraw this violation?',body:fixed?'The violation is closed and the owners can see it was fixed.':'The violation is closed as withdrawn. The record stays.',ok:fixed?'Mark as fixed':'Withdraw'}))return;
   await api('POST',`/violations/${b.dataset.id}/close`,{outcome:b.dataset.outcome});await render();toast('Violation closed.')},
+ showEvent:b=>{const row=el('event-'+b.dataset.id),e=monthEvents.find(x=>x.id===b.dataset.id);if(row){row.scrollIntoView({block:'center',behavior:'smooth'});row.focus({preventScroll:true})}else if(e)toast(`${e.title}, ${when(e.starts_at)}${e.place?`, ${e.place}`:''}`)},
+ // Opens a board page from resident view, for people who have both.
+ boardGo:async b=>{view='board';keepView();location.hash=b.getAttribute('href');await boot()},
  month:async b=>{const by=Number(b.dataset.by),now=new Date(),at=by&&monthShown||now;monthShown=by?new Date(at.getFullYear(),at.getMonth()+by,1):null;
   el('month').outerHTML=monthView();el('month').querySelector(`[data-by="${by}"]`).focus()},
  moveFixBy:async b=>{const d=await ask({title:'Change the date',body:'The owners will see the new date.',input:'Fix it by',type:'date',value:b.dataset.now,ok:'Save date'});if(!d)return;await api('POST',`/violations/${b.dataset.id}/fix-by`,{fix_by:d});await render();toast('Date changed.')},
@@ -1009,7 +1031,7 @@ const submits={
  savePerson:async f=>{const {unit,id}=f.dataset,body={...Object.fromEntries(['name','relation','phone','email'].map(k=>[k,f[k].value])),...Object.fromEntries(['share_name','share_phone','share_email'].map(k=>[k,f[k].checked]))};
   await api(id?'PATCH':'POST',id?`/people/${id}`:`/units/${encodeURIComponent(unit)}/people`,body);await render();toast('Saved.')},
  mailing:async f=>{await api('PATCH',`/units/${encodeURIComponent(f.dataset.id)}/mailing`,{mailing:f.mailing.value});toast('Address saved.')},
- saveEntry:async f=>{const {what,id}=f.dataset;await api(id?'PUT':'POST',`/orgs/${ORG}/${what}${id?`/${id}`:''}`,Object.fromEntries(['topic','title','body','source'].filter(k=>f[k]).map(k=>[k,f[k].value])));location.hash='#/documents';toast('Saved.')},
+ saveEntry:async f=>{const {what,id}=f.dataset;if(f.body.value.includes('___')){f.body.focus();throw new Error('Fill in the blanks (___) first.')}await api(id?'PUT':'POST',`/orgs/${ORG}/${what}${id?`/${id}`:''}`,Object.fromEntries(['topic','title','body','source'].filter(k=>f[k]).map(k=>[k,f[k].value])));location.hash='#/documents';toast('Saved.')},
  saveCost:async f=>{const {id}=f.dataset,by=document.querySelector('[name=by]:checked').value;await api(id?'PUT':'POST',`/orgs/${ORG}/costs${id?`/${id}`:''}`,{payee:f.payee.value,purpose:f.purpose.value,amount:f.amount.value===''?null:Number(f.amount.value),period:f.period.value,paid_by:by,on_sale:f.sale.checked,document_id:f.doc.value||null,ends_on:f.ends.value||null,notes:f.notes.value});location.hash='#/costs';toast('Saved.')},
  askResale:async f=>{const r=await api('POST',`/units/${encodeURIComponent(f.lot.value)}/resale`,{note:f.note.value});location.hash='#/resale/'+r.id;toast(board()?'Packet started.':'Sent to the board.')},
  issueResale:async f=>{const get=k=>Object.fromEntries([...document.querySelectorAll(`[data-${k}]`)].map(x=>[x.dataset[k],x.value]));
