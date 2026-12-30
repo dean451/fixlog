@@ -18,7 +18,7 @@ It can't replace a management company on its own yet:
 | Requests with reply and finish deadlines, email alerts, and a community-wide count of open and overdue ones | A named person responsible, a public list of problems and their status |
 | Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
 | Documents, rules, violation records, resale packets | Bills, budgets and bank reconciliation |
-| Dues by square footage, each unit's balance, and who is behind | Paying dues by bank transfer, on autopay |
+| Dues by square footage, each unit's balance, and who is behind | Real bank payments and autopay (test mode works in the demo) |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
 
 Until those exist, an association still needs a bookkeeper and an attorney.
@@ -109,7 +109,7 @@ Set these up under Manage > Dues:
 - Nothing in the ledger can be edited or deleted. A bounced check is undone with a second entry, and both stay.
 - Being behind here does not change who can vote. The board still sets that under Manage > Units.
 
-Fixlog can't collect money yet. [docs/payments.md](docs/payments.md) has the plan for bank payments.
+Fixlog can't collect real money yet. Bank payments and autopay work in the demo with a free Stripe test key: see [docs/payments.md](docs/payments.md).
 
 ## Costs down, records open
 Fixlog exists to lower what owners pay. It has no fees for members, and nothing here should add one.

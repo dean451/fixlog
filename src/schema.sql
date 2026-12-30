@@ -140,3 +140,8 @@ CREATE TABLE IF NOT EXISTS dues_schedules (id serial PRIMARY KEY, org_id text NO
 CREATE TABLE IF NOT EXISTS ledger (id text PRIMARY KEY, org_id text NOT NULL, lot_id text NOT NULL, kind text NOT NULL, amount_cents integer NOT NULL, on_date text NOT NULL, due_on text NOT NULL, method text, reference text, note text, user_id text, created_at timestamptz NOT NULL, reverses text);
 CREATE INDEX IF NOT EXISTS ledger_lot ON ledger (lot_id);
 CREATE INDEX IF NOT EXISTS ledger_org ON ledger (org_id);
+-- Bank payments (see pay.js), test mode only. No account or routing number is ever stored. customer, session, method and intent are Stripe's references.
+CREATE TABLE IF NOT EXISTS pay_banks (user_id text NOT NULL, org_id text NOT NULL, customer text NOT NULL, session text, verify_url text, method text, bank_name text, last4 text, PRIMARY KEY (user_id, org_id));
+CREATE TABLE IF NOT EXISTS autopay (lot_id text PRIMARY KEY, user_id text NOT NULL, from_month text NOT NULL, created_at timestamptz NOT NULL);
+-- status: 'new' (written down, maybe not sent), 'processing', 'paid', 'failed' or 'returned'. key: sent to Stripe so a repeat can't pay twice. month: set for autopay.
+CREATE TABLE IF NOT EXISTS payments (id text PRIMARY KEY, key text NOT NULL, org_id text NOT NULL, lot_id text NOT NULL, user_id text NOT NULL, amount_cents integer NOT NULL, status text NOT NULL, intent text, reason text, month text, refunded_cents integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL, done_at timestamptz, checked_at timestamptz);

@@ -1,16 +1,35 @@
 # Taking dues by bank payment (ACH)
 
-**Not built yet.** Today Fixlog works out dues, keeps each unit's balance and shows who is behind. The board records payments by hand. This is the plan for collecting them automatically.
+**Test mode only.** In the demo, owners can connect a pretend bank account, pay, and turn on autopay through Stripe's test mode. No real money moves. Fixlog refuses keys that could move any, and test payments never run on your real database.
+
+## Try it
+1. Make a free account at https://dashboard.stripe.com and stay in test mode (Stripe may call it a sandbox). Under Settings > Payment methods, turn on ACH Direct Debit.
+2. Copy the secret key that starts with `sk_test_` into `.env` by hand. Never commit it:
+
+       STRIPE_SECRET_KEY=sk_test_...
+
+3. Run `npm run demo` and open http://localhost:3001. Choose Try as owner, then My unit > Dues > Connect a bank account.
+4. On Stripe's page pick its test bank, or type routing number `110000000` with one of the account numbers below. Stripe's page may ask you to confirm the account; it says how in test mode.
+5. As a board member, Manage > Dues > **Skip to the next due date** bills the next month and collects from everyone on autopay.
+
+| Test account number | What happens |
+| --- | --- |
+| `000123456789` | The payment works |
+| `000222222227` | Not enough money: owed again, and autopay stays on |
+| `000111111113` | Account closed: owed again, and autopay stops |
+| `000555555559` | Paid, then the bank takes it back |
+
+The demo forgets everything when it restarts.
 
 ## The rule that matters most
 **Fixlog never receives or stores an account or routing number.** Owners type those into the payment service's own form. Fixlog keeps the service's reference for the account, the bank's name and the last four digits. If Fixlog were ever broken into, there would be no bank details to steal.
 
-## How a payment will work
+## How a payment works
 1. The owner chooses Pay or Autopay. The service's form collects the bank details, confirms the account, and shows the authorization they agree to. They get a copy.
-2. For autopay, Fixlog emails the amount and date ahead of each payment, then asks the service to collect the balance.
+2. Autopay collects that month's dues on the due day. It never takes more than is owed, and never other charges. It starts with the next due day, never the day it is turned on.
 3. The unit shows **payment on the way**. A bank payment takes days and can still fail, so it does not count as paid yet.
-4. The service tells Fixlog the result in a signed message. Only then is a payment added to the ledger.
-5. If the bank returns it later, Fixlog adds an entry that undoes it, and tells the owner and the board.
+4. Fixlog asks the service for the result. Only when the bank has finished is a payment added to the ledger.
+5. Fixlog keeps checking paid ones for 100 days. If the bank takes one back, an entry undoes it and autopay stops.
 
 ## What it has to get right
 - **Never charge twice.** Each payment has one fixed id that is sent with every retry.
@@ -35,6 +54,10 @@ For $300 in dues that is $2.40 a month. **Ask the association's own bank too.** 
 LEGAL, for a Texas attorney before any real payment: the authorization wording, how much notice owners get before a payment, who may pay the processing cost, late fees, and the order payments are applied in.
 
 ## Before it can go live
+- An email to the owner before each autopay payment, and when one fails or is returned. Not built yet
+- A daily report that compares Stripe's records with the ledger. Not built yet
+- A Stripe account for each community. One key now serves the whole server
+- A first run against Stripe itself: so far it has been checked with Stripe's own mock server and library
 - An account with the payment service in the association's name, opened by a board member who is allowed to
 - Fixlog at a public https address, with backups that someone has practiced restoring
 - A second board member who reviews the money each month

@@ -34,6 +34,7 @@ import { registerOpen } from './open.js';
 import { registerMail } from './mail.js';
 import { registerIntake } from './intake.js';
 import { registerDues } from './dues.js';
+import { registerPay } from './pay.js';
 
 // Fingerprint of the server's code on disk.
 function codeVersion(dir) {
@@ -43,7 +44,7 @@ function codeVersion(dir) {
 }
 
 export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId, maxFile = MAX_FILE, codeDir = import.meta.dirname, openSignup = process.env.OPEN_SIGNUP === '1',
-  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle, mail = null,
+  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle, mail = null, pay = null,
   secureCookies = process.env.NODE_ENV === 'production' }) { // production is behind https, so the sign-in must never travel without it
   const running = codeVersion(codeDir);
   const app = Fastify({ logger });
@@ -429,6 +430,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });
+  await registerPay(app, { pool, me, access, audit, pay, demo });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;

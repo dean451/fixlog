@@ -1,6 +1,5 @@
 // What each unit owes: monthly dues, payments, and who is behind.
-// Fixlog moves no money yet. It keeps the record a payment service will need, and must never hold a bank account number:
-// see docs/payments.md.
+// Bank payments are in pay.js. Nothing here or there may ever hold a bank account number.
 // The ledger is only ever added to. A mistake is undone by a second entry, so the history can't change quietly.
 // LEGAL: the declaration decides how dues are split, and how they may be raised. This does the arithmetic and nothing more.
 import { randomUUID } from 'node:crypto';
@@ -17,7 +16,7 @@ const cents = (n) => typeof n === 'number' && n > 0 && Math.round(n * 100) > 0 &
 const unitKey = (s) => s.trim().toLowerCase().replace(/^unit\s+/, ''); // same as in gov.js
 const byAddress = (a, b) => a.address.localeCompare(b.address, undefined, { numeric: true });
 export const localDay = (now = Date.now()) => new Date(now).toLocaleDateString('en-CA', { timeZone: ZONE });
-const nextMonth = (m) => { const [y, n] = m.split('-').map(Number); return n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; };
+export const nextMonth = (m) => { const [y, n] = m.split('-').map(Number); return n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; };
 const daysBetween = (a, b) => Math.round((new Date(`${b}T12:00:00Z`) - new Date(`${a}T12:00:00Z`)) / 864e5);
 
 // Splits a total by weight so the parts add up to exactly the total: leftover cents go to the largest fractions.
@@ -220,6 +219,7 @@ export async function registerDues(app, { pool, me, access, audit }) {
     if (!(await me(req))) return bad(reply, 401, 'login required');
     const e = await one('SELECT * FROM ledger WHERE id=$1', [req.params.id]), u = e && await me(req, e.org_id);
     if (u?.role !== 'board') return bad(reply, 404, 'entry not found');
+    if (e.method === 'ach') return bad(reply, 409, 'this was a bank payment, so only the bank or a refund can undo it');
     if (e.kind === 'dues' || e.reverses) return bad(reply, 409, 'this entry cannot be undone. Add a credit or a charge instead');
     if (!text(req.body?.reason, 300)) return bad(reply, 400, 'say why');
     return inTurn(async () => {
