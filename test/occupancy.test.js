@@ -92,7 +92,7 @@ test('a renter reports problems and reads the news, and nothing more', async () 
   assert.equal((await board('POST', `/jobs/${quote}/finish`, { cost: 350, fixed: true })).code, 200);
   const seen = await rita('GET', `/tickets/${home}`);
   assert.equal(seen.repair.jobs[0].contractor, 'Acme');
-  assert.ok(!/350|35000/.test(JSON.stringify([seen.repair, seen.timeline])));
+  assert.ok(!/\$|cents/.test(JSON.stringify([seen.repair, seen.timeline])));
   assert.ok(/350/.test(JSON.stringify((await ann('GET', `/tickets/${home}`)).timeline)));
 
   // Moving out ends it.

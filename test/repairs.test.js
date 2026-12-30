@@ -18,7 +18,8 @@ async function setup() {
     const cookies = { sid: (await app.inject({ method: 'POST', url: '/auth/dev', payload: { email } })).cookies[0].value };
     return async (method, url, payload) => { const r = await app.inject({ method, url, payload, cookies }); return { code: r.statusCode, ...r.json() }; };
   };
-  const [board, two, three, ann, bob] = await Promise.all([...BOARD, 'ann@x.com', 'bob@x.com'].map(as));
+  const board = await as(BOARD[0]); // first, because the first to sign in runs the demo community
+  const [two, three, ann, bob] = await Promise.all([BOARD[1], BOARD[2], 'ann@x.com', 'bob@x.com'].map(as));
   assert.equal((await board('PUT', `${O}/board`, { emails: BOARD })).code, 200);
   const file = async (extra = {}) => (await ann('POST', `${O}/tickets`, { title: 'SECRET leak at my door', ...extra })).receipt.ticket_id;
   const quote = async (id, contractor, amount) => (await board('POST', `/tickets/${id}/quotes`, { contractor, amount, summary: 'Replace the broken pipe' })).id;

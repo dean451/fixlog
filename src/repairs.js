@@ -6,6 +6,7 @@
 // records them. It does not decide whether they were enough.
 import { randomUUID } from 'node:crypto';
 import { localDay } from './dues.js';
+import { registerBids } from './bids.js';
 
 const text = (s, max) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= max;
 const optional = (s, max) => s === undefined || s === null || (typeof s === 'string' && s.trim().length <= max);
@@ -13,7 +14,7 @@ const cents = (n) => typeof n === 'number' && n >= 0 && n <= 2e7 ? Math.round(n 
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s)) && new Date(s).toISOString().slice(0, 10) === s;
 const usd = (c) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-export function registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, isRepair }) {
+export function registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, isRepair, sendStored, mail }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (reply, code, error) => reply.code(code).send({ error });
@@ -46,7 +47,7 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
       list.push({ ...shown(j), amount_cents: j.amount_cents, note: j.note, approvals: by, needed: needed(j.amount_cents, limit, emails.length), mine: by.includes(u.email), emergency_reason: j.emergency,
         phone: c?.phone ?? null, email: c?.email ?? null, insured_until: c?.insured_until ?? null });
     }
-    return { jobs: list, contractors: contractors.filter(c => !c.archived).map(c => c.name) };
+    return { jobs: list, bids: await bids.bidsFor(t.id), contractors: contractors.filter(c => !c.archived).map(({ name, trade }) => ({ name, trade })) };
   }
 
   // Loads the request (or a job and its request) for a board member. Everyone else gets the same answer as for a missing one.
@@ -60,7 +61,24 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
   const ticketById = (id) => one('SELECT * FROM tickets WHERE id=$1', [id]);
   const onTicket = load(async (id) => ({ t: await ticketById(id) }));
   const onJob = load(async (id) => { const job = await one('SELECT * FROM jobs WHERE id=$1 AND cancelled_at IS NULL', [id]); return { job, t: job && await ticketById(job.ticket_id) }; });
-  const note = (type, u, job, title) => audit(type, { org: job.org_id, id: job.id, by: u.id, title });
+  const note = (type, u, job, title) => audit(type, { org: job.org_id, id: job.id, by: u?.id, title });
+
+  // The contractor with this name, added to the list if they are new.
+  async function contractorNamed(org, name) {
+    let c = (await q('SELECT * FROM contractors WHERE org_id=$1', [org])).find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!c) await pool.query('INSERT INTO contractors (id,org_id,name) VALUES ($1,$2,$3)', [(c = { id: randomUUID(), name }).id, org, name]);
+    else if (c.archived) await pool.query('UPDATE contractors SET archived=false WHERE id=$1', [c.id]);
+    return c;
+  }
+  // u: the board member who typed it in, or null when the contractor sent it themselves.
+  async function addQuote(t, c, { summary, price, note: words }, u) {
+    const job = { id: randomUUID(), org_id: t.org_id };
+    await pool.query('INSERT INTO jobs (id,org_id,ticket_id,contractor_id,contractor,summary,amount_cents,note,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [job.id, t.org_id, t.id, c.id, c.name, summary.trim(), price, words?.trim() || null, u?.id ?? 'contractor', new Date().toISOString()]);
+    await note(u ? 'quote_added' : 'quote_received', u, job, `${c.name}, ${usd(price)}`);
+    await alert(t.id, 'board', 'Quote to approve', u?.id);
+    return job.id;
+  }
 
   app.post('/tickets/:id/quotes', oneAtATime(async (req, reply) => {
     const { u, t } = await onTicket(req, reply); if (!t) return;
@@ -70,16 +88,8 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
     if (!text(b.summary, 140)) return bad(reply, 400, 'say what they will do (140 characters at most)');
     if (amount === null) return bad(reply, 400, 'enter the amount in dollars');
     if (!optional(b.note, 1000)) return bad(reply, 400, 'the note is too long (1000 characters at most)');
-    const name = b.contractor.trim();
-    let c = (await q('SELECT * FROM contractors WHERE org_id=$1', [t.org_id])).find(x => x.name.toLowerCase() === name.toLowerCase());
-    if (!c) await pool.query('INSERT INTO contractors (id,org_id,name) VALUES ($1,$2,$3)', [(c = { id: randomUUID(), name }).id, t.org_id, name]);
-    else if (c.archived) await pool.query('UPDATE contractors SET archived=false WHERE id=$1', [c.id]);
-    const job = { id: randomUUID(), org_id: t.org_id };
-    await pool.query('INSERT INTO jobs (id,org_id,ticket_id,contractor_id,contractor,summary,amount_cents,note,created_by,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-      [job.id, t.org_id, t.id, c.id, c.name, b.summary.trim(), amount, b.note?.trim() || null, u.id, new Date().toISOString()]);
-    await note('quote_added', u, job, `${c.name}, ${usd(amount)}`);
-    await alert(t.id, 'board', 'Quote to approve', u.id);
-    return reply.code(201).send({ id: job.id });
+    const c = await contractorNamed(t.org_id, b.contractor.trim());
+    return reply.code(201).send({ id: await addQuote(t, c, { summary: b.summary, price: amount, note: b.note }, u) });
   }));
 
   // A quote never changes once it is added, so nobody can approve one price and find another. Remove it and add a new one.
@@ -131,16 +141,19 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
   };
   app.post('/jobs/:id/visit', oneAtATime(async (req, reply) => {
     const { u, t, job } = await working(req, reply); if (!job) return;
-    const { on, window } = req.body ?? {}, today = localDay();
-    if (!isDay(on) || on < today || new Date(on) > Date.now() + 366 * 864e5) return bad(reply, 400, 'choose a date from today to a year from now');
-    if (!optional(window, 60)) return bad(reply, 400, 'the time is too long (60 characters at most)');
+    const problem = await bookVisit(t, job, req.body ?? {}, u);
+    return problem ? bad(reply, 400, problem) : { ok: true };
+  }));
+  // Returns what is wrong with it, or nothing once it is booked. u is null when the contractor books it.
+  async function bookVisit(t, job, { on, window }, u) {
+    if (!isDay(on) || on < localDay() || new Date(on) > Date.now() + 366 * 864e5) return 'choose a date from today to a year from now';
+    if (!optional(window, 60)) return 'the time is too long (60 characters at most)';
     const at = window?.trim() || null, words = new Date(`${on}T12:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) + (at ? `, ${at}` : '');
     await pool.query('UPDATE jobs SET visit_on=$1, visit_window=$2 WHERE id=$3', [on, at, job.id]);
-    await setStatus(t, 'scheduled', u, { quiet: true });
+    await setStatus(t, 'scheduled', u ?? {}, { quiet: true });
     await log(t.id, 'visit_set', `${job.contractor}, ${words}`);
-    await alert(t.id, 'owner', `${job.visit_on ? 'Visit moved to' : 'Visit on'} ${words}`, u.id);
-    return { ok: true };
-  }));
+    await alert(t.id, 'owner', `${job.visit_on ? 'Visit moved to' : 'Visit on'} ${words}`, u?.id);
+  }
 
   app.post('/jobs/:id/finish', oneAtATime(async (req, reply) => {
     const { u, t, job } = await working(req, reply); if (!job) return;
@@ -217,5 +230,6 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
     return { ok: true };
   }));
 
-  return { repairFor, activeJob };
+  const bids = registerBids(app, { pool, audit, log, alert, sendStored, mail, repairs: { oneAtATime, load, ticketById, onTicket, activeJob, contractorNamed, addQuote, bookVisit, setStatus, cents } });
+  return { repairFor, activeJob, demoBid: bids.demoBid };
 }

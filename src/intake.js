@@ -6,7 +6,7 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { suggestType } from './types.js';
 
 const PER_HOUR = 60; // for each key, so a leaked key or a looping agent can't bury the board
-const URGENT_HOURS = 1; // an urgent request is overdue without a reply this soon
+export const URGENT_HOURS = 1; // an urgent request is overdue without a reply this soon
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const clean = (v, max) => (typeof v === 'string' || typeof v === 'number') ? String(v).trim().slice(0, max) : '';
 // "Apt. 101", "#101" and "unit 101" are all Unit 101.

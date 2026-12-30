@@ -27,7 +27,7 @@ Until those exist, an association still needs a bookkeeper and an attorney. The 
 
 ## Try it
     npm install && npm start      # http://localhost:3000
-That starts a demo that resets on every restart. `npm run demo` always starts it, on http://localhost:3001.
+That starts a made-up community that resets on every restart. The first page plays one leak from start to finish, and the bar on every page switches between an owner, a renter, a board member and a contractor in one tap. `npm run demo` always starts it, on http://localhost:3001.
 
 ## Update
     npm run update      # gets the latest code, installs what it needs, and restarts Fixlog
@@ -51,7 +51,7 @@ Google sign-in: at https://console.cloud.google.com/auth/clients create a client
     npm run google -- <client id>    # or: npm run google -- off
 
 People are matched to units and the board by email, so they must use the Google account for the address on file. Turning it on or off signs everyone out.
-Without GOOGLE_CLIENT_ID a dev login is shown, with buttons to try the demo as a board member or an owner. Otherwise the first user to sign in runs the demo community and later users get a free demo unit. That also holds with Google sign-in on, as long as there is no DATABASE_URL.
+Without GOOGLE_CLIENT_ID a dev login is shown, with buttons to try the demo as each kind of person. Otherwise the first user to sign in runs the demo community and later users get a free demo unit. That also holds with Google sign-in on, as long as there is no DATABASE_URL.
 
 ## Email alerts
 Off until three lines are added to .env, by hand. The first holds a password, so never share or commit it:
@@ -112,9 +112,11 @@ Every owner sees the same totals on the home page: how many requests are open an
 
 When you update an existing database, open requests get a finish date counted from the day they were filed, so old ones show as overdue right away.
 
+Someone who ticks "It can't wait" gets an answer due within an hour, and the request is marked urgent for the board, who can take the mark off. A question is never urgent.
+
 ## Repairs
 A request about a problem can go all the way to a finished repair, on the request's own page:
-1. **Quotes.** The board adds each contractor's price and compares them side by side. Only the board sees quotes.
+1. **Quotes.** The board ticks which contractors to ask and says what the job is. Each one gets a private link, with no account: they see the job, send a price or say no, and can change their price until one is approved. The board can also type in a quote. Only the board sees quotes. A link shows the board's wording and the photos it ticked, never who reported the problem or anyone else's price. The board can withdraw a link. Contractors with an email address are emailed theirs once email is set up, and links open for them only once Fixlog is online.
 2. **Approval.** More than half of the board approves one. Manage > Community can let one board member approve smaller amounts alone. It starts at $0. If a request is marked urgent, one person can approve at once, with a reason that goes on the record.
 3. **Visit.** The board books a date and time, and the person who reported the problem is told.
 4. **Finish.** The board enters what it cost and adds photos. If it cost more than was approved, they have to say why. If the visit didn't fix it, the cost is kept and the request stays open for another quote.
