@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 // Demo data. Every unit gets the same placeholder share; real shares come from the declaration, on the Units page.
+// Two more board members in the demo, so approvals take more than one person. Nobody signs in as them.
+export const DEMO_BOARD = ['lee@example.com', 'jo@example.com'];
 export async function seed(pool, units = 20) {
   if ((await pool.query('SELECT id FROM orgs')).rows.length) return;
   await pool.query("INSERT INTO orgs (id,name,kind,sla_hours,quorum_strict,proxies_before_start,require_current) VALUES ('hoa1','Demo HOA','hoa',48,true,true,true)");
@@ -49,27 +51,67 @@ export async function seed(pool, units = 20) {
   }
   if (units >= 40) { // repairs at every stage: finished ones, one booked, and one with quotes to compare
     const at = n => new Date(Date.now() + n * 864e5).toISOString(), on = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), firms = new Map();
-    for (const [name, trade, phone, until] of [['Example Plumbing', 'Plumbing', '555-0151', 200], ['Example Pipe and Drain', 'Plumbing', '555-0152', -20], ['Example Electric', 'Electrical', '555-0153', 90], ['Example Fence Co.', 'Fences and gates', '555-0154', 300]]) {
+    for (const [name, trade, phone, until] of [['Example Plumbing', 'Plumbing', '555-0151', 200], ['Example Pipe and Drain', 'Plumbing', '555-0152', -20], ['Example Electric', 'Electrical', '555-0153', 90], ['Example Fence Co.', 'Fences and gates', '555-0154', 300], ['Example Air and Heat', 'Heating and cooling', '555-0155', 160], ['Example Doors and Glass', 'Doors and windows', '555-0156', 240], ['Handy Neighbor Repairs', 'General repairs', '555-0157', null], ['Example Locksmith', 'Locks', '555-0158', 80], ['Example Siding and Paint', 'Siding and paint', '555-0159', 210], ['Hill Country Exteriors', 'Siding and paint', '555-0160', 330], ['Example Builders', 'General contractor', '555-0161', 120], ['Example Power Washing', 'Power washing', '555-0162', 60]]) {
       firms.set(name, randomUUID());
-      await pool.query("INSERT INTO contractors (id,org_id,name,trade,phone,insured_until) VALUES ($1,'hoa1',$2,$3,$4,$5)", [firms.get(name), name, trade, phone, on(until)]);
+      await pool.query("INSERT INTO contractors (id,org_id,name,trade,phone,insured_until) VALUES ($1,'hoa1',$2,$3,$4,$5)", [firms.get(name), name, trade, phone, until === null ? null : on(until)]);
     }
     // Who lives where: most homes answered, a few are rented, and some still have to say.
     for (let n = 104; n < 101 + units; n++) if (n % 9) await pool.query('UPDATE lots SET occupancy=$1, occupancy_at=$2 WHERE id=$3', [n % 5 ? 'owner' : 'rented', at(-30), `lot${n}`]);
     for (let n = 105; n < 101 + units; n++) if (n % 9 && !(n % 5)) await pool.query("INSERT INTO occupants (id,lot_id,name,email,phone,starts,ends,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-      [randomUUID(), `lot${n}`, n === 105 ? 'Demo renter' : `Example renter ${n}`, n === 105 ? 'renter@example.com' : null, '555-0170', on(-200), n === 110 ? on(-5) : on(165), at(-30)]);
-    await pool.query("INSERT INTO users (id,email,name) VALUES ('demo-neighbor','neighbor@example.com','Demo neighbor')");
-    for (const [title, type, status, ago, jobs] of [
-      ['Pool pump is leaking', 'Water leak', 'acknowledged', 3, [['Example Plumbing', 'Replace the pool pump seal', 48000, null, 'Can come this week. One year warranty.'], ['Example Pipe and Drain', 'Replace the whole pool pump', 129000, null, 'Two weeks for the part.']]],
-      ['Gate will not close', 'Gates, fences and locks', 'scheduled', 6, [['Example Fence Co.', 'Rehang the front gate', 36000, { visit: 2, window: '9 to 11 AM' }]]],
-      ['Walkway lights are out', 'Lighting', 'done', 20, [['Example Electric', 'Replace six walkway lights', 54000, { end: -9, cost: 54000 }]]],
-      ['Water on the laundry floor', 'Water leak', 'done', 34, [['Example Plumbing', 'Fix the laundry room drain', 28000, { end: -25, cost: 34500, why: 'A second valve was broken' }]]]]) {
-      const t = randomUUID();
-      await pool.query("INSERT INTO tickets (id,org_id,title,category,status,user_id,requester_name,requester_contact,created_at,due_at,fix_by,done_at) VALUES ($1,'hoa1',$2,$3,$4,'demo-neighbor','Demo neighbor','neighbor@example.com',$5,$6,$7,$8)",
-        [t, title, type, status, at(-ago), at(2 - ago), at(14 - ago), status === 'done' ? at(jobs[0][3].end) : null]);
-      await pool.query("INSERT INTO events (ticket_id,type,detail) VALUES ($1,'created','via web')", [t]);
-      for (const [firm, summary, cents, w, note] of jobs)
-        await pool.query("INSERT INTO jobs (id,org_id,ticket_id,contractor_id,contractor,summary,amount_cents,note,created_by,created_at,approved_at,visit_on,visit_window,finished_on,final_cents,over_reason,fixed) VALUES ($1,'hoa1',$2,$3,$4,$5,$6,$7,'demo-neighbor',$8,$9,$10,$11,$12,$13,$14,$15)",
-          [randomUUID(), t, firms.get(firm), firm, summary, cents, note ?? null, at(1 - ago), w ? at(2 - ago) : null, w?.visit ? on(w.visit) : null, w?.window ?? null, w?.end ? on(w.end) : null, w?.cost ?? null, w?.why ?? null, w?.end ? true : null]);
+      [randomUUID(), `lot${n}`, n === 105 ? 'Chris Bell' : `Example renter ${n}`, n === 105 ? 'renter@example.com' : null, '555-0170', on(-200), n === 110 ? on(-5) : on(165), at(-30)]);
+    // The people a visitor can be. All of them are made up.
+    for (const [id, mail, name] of [['demo-owner', 'owner@example.com', 'Maya Torres'], ['demo-board', 'board@example.com', 'Sam Rivera'], ['demo-renter', 'renter@example.com', 'Chris Bell'], ['demo-neighbor', 'neighbor@example.com', 'Pat Nguyen']])
+      await pool.query('INSERT INTO users (id,email,name) VALUES ($1,$2,$3)', [id, mail, name]);
+    for (const [lot, mail] of [['lot101', 'owner@example.com'], ['lot102', 'board@example.com'], ['lot118', 'neighbor@example.com']]) await pool.query('INSERT INTO lot_owners (lot_id,email) VALUES ($1,$2)', [lot, mail]);
+    await pool.query("UPDATE lots SET occupancy='owner', occupancy_at=$1 WHERE id IN ('lot101','lot102','lot118')", [at(-30)]);
+    for (const mail of DEMO_BOARD) await pool.query("INSERT INTO org_board (org_id,email) VALUES ('hoa1',$1)", [mail]);
+    await pool.query("UPDATE orgs SET name='Cedar Bend Condos', repair_limit_cents=50000, about='A made-up community, so you can try everything. Nothing here is real, and it starts over when Fixlog restarts.' WHERE id='hoa1'");
+    const NAMES = { 'demo-owner': ['Maya Torres', 'owner@example.com'], 'demo-renter': ['Chris Bell', 'renter@example.com'], 'demo-neighbor': ['Pat Nguyen', 'neighbor@example.com'] };
+    const say = (t, who, body, n) => pool.query('INSERT INTO messages (ticket_id,user_id,body,created_at) VALUES ($1,$2,$3,$4)', [t, who, body, at(n)]);
+    const happened = (t, type, detail, n) => pool.query('INSERT INTO events (ticket_id,type,detail,created_at) VALUES ($1,$2,$3,$4)', [t, type, detail, at(n)]);
+    // ago: days since it was reported. jobs: [contractor, work, cents, how far it got, note, approved by].
+    for (const { who = 'demo-neighbor', title, type, status, ago, lot = null, urgent = false, fix = 14, jobs = [], asked, talk = [], moved, renter } of [
+      { who: 'demo-owner', title: 'Water running down the wall in the Building 3 stairwell', type: 'Plumbing', status: 'scheduled', ago: 1, urgent: true,
+        jobs: [['Example Plumbing', 'Fix the pipe in the Building 3 stairwell wall', 42000, { visit: 1, window: '8 to 10 AM' }]], talk: [['demo-board', 'We turned the water off to that wall and put up a wet floor sign. A plumber is coming tomorrow morning.', -.6]] },
+      { who: 'demo-owner', title: 'Pool bathroom doors will not close or lock', type: 'Windows and doors', status: 'acknowledged', ago: 4,
+        jobs: [['Example Doors and Glass', 'Replace both pool bathroom doors and locks', 118000, null, 'Can start Monday. Two year warranty.', ['lee@example.com']], ['Handy Neighbor Repairs', 'Rehang the old doors with new hinges', 64000, null, 'The frames are rusty, so this may not last.']],
+        asked: { scope: 'Both pool bathroom doors are off their hinges and will not lock. Replace or repair the doors, hinges and locks.', place: 'Pool house, Building 1', to: ['Example Doors and Glass', 'Handy Neighbor Repairs'], wait: ['Example Locksmith'] } },
+      { title: 'Siding on Building 4 is rotting by the stairs', type: 'Walls, siding and paint', status: 'acknowledged', ago: 12, fix: 75, moved: 'Too big for a quick fix. We are getting three prices first.',
+        asked: { scope: 'About 60 feet of siding on the north face has soft, rotten boards. Replace the boards, seal and paint. Please check the framing behind it.', place: 'Building 4, north side', to: [], wait: ['Example Siding and Paint', 'Hill Country Exteriors', 'Example Builders'] } },
+      { title: 'Fence around the dumpsters is falling over', type: 'Gates, fences and locks', status: 'scheduled', ago: 8, jobs: [['Example Fence Co.', 'Rebuild the fence around the dumpsters', 96000, { visit: 2, window: '9 to 11 AM' }]] },
+      { who: 'demo-renter', renter: 'Renter', title: 'Dog mess all over the path behind Building 3', type: 'Trash and cleaning', status: 'submitted', ago: .3 },
+      { title: 'Drain is backing up outside Building 2', type: 'Drainage and standing water', status: 'done', ago: 9, urgent: true, jobs: [['Example Pipe and Drain', 'Clear the main drain by Building 2', 31500, { end: -9, cost: 31500 }]] },
+      { title: 'Stone wall by the east gate is green and dirty', type: 'Walls, siding and paint', status: 'done', ago: 30, jobs: [['Example Power Washing', 'Power wash the stone on the east side', 68000, { end: -18, cost: 68000 }]] },
+      { title: 'Walkway lights are out', type: 'Lighting', status: 'done', ago: 38, jobs: [['Example Electric', 'Replace six walkway lights', 54000, { end: -29, cost: 54000 }]] },
+      { title: 'Attic AC line leaking above Unit 118', type: 'Heating and cooling', status: 'done', ago: 61, jobs: [['Example Air and Heat', 'Replace an attic AC drain line in Building 2', 39000, { end: -58, cost: 47500, why: 'Had to cut an access door into the attic first' }]] },
+      { title: 'Water on the laundry floor', type: 'Water leak', status: 'done', ago: 84, jobs: [['Example Plumbing', 'Fix the laundry room drain', 28000, { end: -76, cost: 34500, why: 'A second valve was broken' }]] }]) {
+      const t = randomUUID(), [name, mail] = NAMES[who], end = jobs[0]?.[3]?.end, at0 = -ago;
+      await pool.query("INSERT INTO tickets (id,org_id,title,category,status,user_id,requester_name,requester_contact,created_at,due_at,fix_by,done_at,lot_id,urgent,from_resident) VALUES ($1,'hoa1',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+        [t, title, type, status, who, name, mail, at(at0), at(at0 + (urgent ? 1 / 24 : 2)), at(at0 + fix), status === 'done' ? at(end) : null, lot, urgent, renter ?? null]);
+      await happened(t, 'created', 'via web', at0);
+      if (moved) await happened(t, 'finish_date_moved', `${at(at0 + 14).slice(0, 10)} -> ${at(at0 + fix).slice(0, 10)}: ${moved}`, at0 + 1);
+      for (const [from, body, n] of talk) await say(t, from, body, n);
+      const made = new Map();
+      for (const [firm, summary, cents, w, note, by = []] of jobs) {
+        const id = randomUUID();
+        made.set(firm, id);
+        await pool.query("INSERT INTO jobs (id,org_id,ticket_id,contractor_id,contractor,summary,amount_cents,note,created_by,created_at,approved_at,visit_on,visit_window,finished_on,final_cents,over_reason,fixed) VALUES ($1,'hoa1',$2,$3,$4,$5,$6,$7,'contractor',$8,$9,$10,$11,$12,$13,$14,$15)",
+          [id, t, firms.get(firm), firm, summary, cents, note ?? null, at(at0 * .8), w ? at(at0 * .7) : null, w?.visit ? on(w.visit) : null, w?.window ?? null, w?.end ? on(w.end) : null, w?.cost ?? null, w?.why ?? null, w?.end ? true : null]);
+        for (const mail of by) await pool.query('INSERT INTO job_approvals (job_id,email,created_at) VALUES ($1,$2,$3)', [id, mail, at(-1)]);
+        if (w) await happened(t, 'repair_approved', `${summary}, by ${firm}`, at0 * .7);
+        if (w?.end) await happened(t, 'repair_finished', `${summary}, ${(w.cost / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`, w.end);
+      }
+      if (asked) {
+        const all = [...asked.to, ...asked.wait];
+        await happened(t, 'bids_asked', `${all.length} contractors`, at0 * .9);
+        for (const firm of all) await pool.query("INSERT INTO bids (id,org_id,ticket_id,contractor_id,contractor,token,scope,place,photos,due_on,created_at,opened_at,job_id) VALUES ($1,'hoa1',$2,$3,$4,$5,$6,$7,'[]',$8,$9,$10,$11)",
+          [randomUUID(), t, firms.get(firm), firm, randomBytes(24).toString('base64url'), asked.scope, asked.place, on(5), at(at0 * .9), firm === asked.wait.at(-1) && all.length > 2 && asked.to.length === 0 ? null : at(at0 * .8), made.get(firm) ?? null]);
+      }
+    }
+    for (const [lot, title, body, ago, end] of [['lot110', 'Mattress left beside the dumpster', 'Please have it hauled away. Bulky items go out only on pickup day.', 5, null], ['lot125', 'Dog off its leash by the pool', 'Please keep your dog on a leash in shared areas.', 40, -33]]) {
+      const id = randomUUID();
+      await pool.query("INSERT INTO tickets (id,org_id,kind,title,description,status,outcome,requester_name,due_at,user_id,lot_id,category,created_at) VALUES ($1,'hoa1','violation',$2,$3,$4,$5,'The board',$6,'demo-board',$7,'Rules',$8)", [id, title, body, end ? 'done' : 'acknowledged', end ? 'fixed' : null, at(14 - ago), lot, at(-ago)]);
+      await happened(id, 'violation_opened', `fix by ${at(14 - ago).slice(0, 10)}`, -ago);
     }
   }
   if (units >= 40) for (const [lot, name, relation, phone, mail] of [['lot139', 'Alex Kim', 'Owner', '555-0142', null], ['lot140', 'Robin Vega', 'Owner', null, 'robin@example.com']])

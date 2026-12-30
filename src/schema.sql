@@ -166,3 +166,7 @@ ALTER TABLE lots ADD COLUMN IF NOT EXISTS occupancy_at timestamptz; -- when that
 CREATE TABLE IF NOT EXISTS occupants (id text PRIMARY KEY, lot_id text NOT NULL, name text NOT NULL, email text, phone text, starts text, ends text, created_at timestamptz NOT NULL, removed_at timestamptz);
 CREATE INDEX IF NOT EXISTS occupants_lot ON occupants (lot_id);
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS from_resident text; -- 'Renter' or 'Resident' when filed by someone who lives there and owns nothing
+-- Asking contractors for a price (see bids.js). token: the private link, which is all a contractor needs. scope, place: the board's own words. photos: ids of the pictures the board chose to share.
+CREATE TABLE IF NOT EXISTS bids (id text PRIMARY KEY, org_id text NOT NULL, ticket_id text NOT NULL, contractor_id text NOT NULL, contractor text NOT NULL, token text NOT NULL UNIQUE, scope text NOT NULL, place text, photos text NOT NULL, due_on text NOT NULL,
+  created_at timestamptz NOT NULL, opened_at timestamptz, declined_at timestamptz, decline_reason text, cancelled_at timestamptz, job_id text);
+CREATE INDEX IF NOT EXISTS bids_ticket ON bids (ticket_id);

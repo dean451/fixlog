@@ -108,6 +108,10 @@ dialog{border:0;background:var(--paper);border-radius:20px;padding:24px;width:mi
 #toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:480px;margin:auto;padding:13px 18px;border-radius:12px;background:var(--tipbg);color:#fff;z-index:5;box-shadow:0 10px 30px #1b253340}#toast.bad{background:#b3261e}
 .stale{background:var(--stale);color:var(--ink);padding:12px 16px;text-align:center}.stale code{font-weight:600}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:.85rem;font-weight:600;color:var(--soft)}
+.start{display:grid;gap:26px;max-width:940px}.start h1{font-size:clamp(2.1rem,6vw,3.3rem);line-height:1.05}.lead{font-size:1.14rem;max-width:36em}.cast{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}.cast button{display:grid;justify-items:start;align-content:start;gap:6px;text-align:left;padding:18px;border-radius:16px;font-weight:400;color:var(--text);line-height:1.4;box-shadow:var(--lift)}.cast button:hover{border-color:var(--act)}.cast b{font-size:1.06rem}.cast i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--tint);color:var(--act);font-style:normal;font-weight:700}
+#demo{position:sticky;top:0;z-index:4;display:grid;gap:9px;padding:9px 12px;background:#10202b;color:#e8f1f5;font-size:.92rem;border-bottom:1px solid #2c4150}#demo b,#demo p{color:#fff}#demo .who-am{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}#demo button{flex:none;min-height:38px;padding:5px 12px;font-size:.88rem;background:#1d3341;border-color:#35505f;color:#fff;box-shadow:none}#demo [aria-pressed=true]{background:#7fd0d6;border-color:#7fd0d6;color:#0d1f28}#demo .go{background:#fff;color:#10202b}#demo .step{display:flex;gap:12px;align-items:center;justify-content:space-between}#demo .step .row{flex:none;flex-wrap:nowrap}#demo small{color:#a9c0cc;font-size:.8rem;display:block}
+@media(max-width:640px){#demo .step{display:grid}}@media(min-width:1000px){#demo{position:fixed;top:auto;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(860px,calc(100vw - 40px));border:1px solid #35505f;border-radius:18px;padding:12px 14px;box-shadow:0 14px 44px #0006}body.demo main{padding-bottom:190px}body.demo #toast{bottom:150px}}@media print{#demo{display:none}}
+.stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr))}.stats a{gap:2px}.bidder{display:grid;gap:9px;padding:12px 0;border-top:1px solid var(--line)}.bidder:first-child{border-top:0}.shots{display:flex;flex-wrap:wrap;gap:10px}.shots img{width:150px;height:110px;object-fit:cover;border-radius:10px}
 .homes dl{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0}.homes dd{margin:0}.folks[hidden],.lease[hidden]{display:none}.opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
 .tickrow{display:flex;align-items:center;border-top:1px solid var(--line)}.tickrow:first-child{border-top:0}.tickrow label{display:grid;place-items:center;width:44px;height:54px;margin-left:-12px;flex:none;cursor:pointer}.tickrow label:empty{cursor:default}.tickrow input{width:22px;height:22px}.units .tickrow a{flex:1;min-width:0;border:0}
@@ -277,14 +281,77 @@ function jobCard(j,t){
     <label class="f" id="over" hidden>It cost more than was approved. Why?<input name="reason" maxlength="300" placeholder="A second valve was broken"><span class="soft">Owners see this.</span></label><label class="f">Photos of the finished work<input name="files" type="file" accept="image/*,video/*" multiple></label>
     <label class="opt"><input name="fixed" type="checkbox" checked><span>The problem is fixed. Mark the request done.</span></label><div><button class="main">Save</button></div></form></details>
    <div><button class="quiet" data-do="cancelJob" data-id="${j.id}" data-name="${esc(j.contractor)}">Cancel this work</button></div>`}`}
+// Asking for prices. Each contractor gets a link of their own; the board sends it by text or email, or Fixlog emails it.
+const bidLink=b=>`${location.origin}${location.pathname}#/bid/${b.token}`;
+function bidder(b,t){
+  const state={asked:b.opened?'<span class="tag new">Opened it</span>':'<span class="tag">Not opened yet</span>',priced:'<span class="tag ok">Sent a price</span>',declined:'<span class="tag bad">Said no</span>'}[b.state]??'<span class="tag">Closed</span>',words=`${com.name} would like a price from you. See the job and answer here, no account needed: ${bidLink(b)}`;
+  return `<div class="bidder"><div class="row between"><b>${esc(b.contractor)}</b>${state}</div>${b.decline_reason?`<p class="soft">${esc(b.decline_reason)}</p>`:''}${b.state==='asked'?`<p class="soft">Answer by ${dated(b.due_on)}. Send them their link:</p><div class="row"><button data-do="copyBid" data-link="${esc(bidLink(b))}">Copy link</button>${b.phone?`<a class="btn" href="sms:${esc(b.phone.replace(/[^\d+]/g,''))}?&body=${encodeURIComponent(words)}">Text it</a>`:''}${b.email?`<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('A job at '+com.name)}&body=${encodeURIComponent(words)}">Email it</a>`:''}<button class="quiet" data-do="dropBid" data-id="${esc(b.id)}" data-name="${esc(b.contractor)}">Withdraw</button></div>`:''}</div>`}
+function bidForm(v){
+  const t=v.ticket,r=v.repair,asked=new Set(r.bids.map(b=>b.contractor)),word=t.category.toLowerCase().split(/\W+/).filter(w=>w.length>3).map(w=>w.slice(0,5)),fits=c=>word.some(w=>(c.trade??'').toLowerCase().includes(w)),list=r.contractors.filter(c=>!asked.has(c.name)).sort((a,b)=>fits(b)-fits(a)),pics=v.attachments.filter(a=>!a.internal&&a.mime.startsWith('image/'));
+  return `<form data-submit="askBids" data-id="${t.id}"><fieldset><legend>Who to ask</legend>${list.map(c=>`<label class="opt"><input type="checkbox" data-firm="${esc(c.name)}" ${fits(c)?'checked':''}><span>${esc(c.name)} <span class="soft">${esc(c.trade)}</span></span></label>`).join('')}<label class="f">Someone new<input name="fresh" maxlength="200" placeholder="Company name" autocomplete="off"></label></fieldset>
+   <label class="f">What needs doing<textarea name="scope" rows="3" maxlength="1000" required>${esc(t.title)}</textarea></label><p class="soft">They see only what you write here and the photos you tick. Leave out names. They never see who reported it, or each other's prices.</p>
+   <div class="two"><label class="f">Where<input name="place" maxlength="200" placeholder="Building 2, by the stairs"></label><label class="f">Answer by<input name="due" type="date" required min="${new Date().toLocaleDateString('en-CA')}" value="${new Date(Date.now()+(t.urgent?1:7)*864e5).toLocaleDateString('en-CA')}"></label></div>
+   ${pics.length?`<fieldset><legend>Photos to share</legend><div class="shots">${pics.map(a=>`<label class="f"><img src="/tickets/${t.id}/attachments/${a.id}" alt="${esc(a.filename)}"><span class="opt"><input type="checkbox" data-photo="${a.id}"> Share</span></label>`).join('')}</div></fieldset>`:''}
+   <div><button class="main">Make their links</button></div></form>`}
+// The contractor's page. It opens from a link, signed in or not, and shows nothing else of Fixlog.
+const bidToken=()=>location.hash.match(/^#\/bid\/([\w-]+)$/)?.[1];
+async function bidView(){
+  const token=bidToken();let v;
+  try{v=await api('GET','/bids/'+token)}catch(e){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>This link isn't in use</h1><p>${e.status===404?'The job may have been withdrawn. Ask the people who sent it to you.':esc(e.message)}</p></div></main>`;return demoBar()}
+  if(bidToken()!==token)return;
+  const a=v.association,y=v.yours,call=[a.phone&&tel(a.phone),a.email&&mail(a.email)].filter(Boolean).join(' ');
+  const facts=y?`<div class="card"><p class="soft">Your price</p><p class="big">${dollars(y.amount_cents)}</p><p>${esc(y.summary)}</p>${y.note?`<p class="soft pre">${esc(y.note)}</p>`:''}</div>`:'';
+  const form=`<form class="card" data-submit="bidPrice"><h2>${y?'Change your price':'Your price'}</h2><div class="two"><label class="f">Total in dollars<input name="amount" type="number" min="0" max="20000000" step="0.01" inputmode="decimal" required value="${y?y.amount_cents/100:''}"></label><label class="f">Earliest you can start (optional)<input name="start" type="date" min="${v.today}"></label></div>
+   <label class="f">What you will do, in one line<input name="summary" maxlength="140" required value="${esc(y?.summary)}" placeholder="Replace the drain line and test it"></label><label class="f">Warranty, parts, anything else (optional)<textarea name="note" rows="3" maxlength="900"></textarea></label><div class="row"><button class="main">Send my price</button>${v.state==='asked'?'<button type="button" data-do="bidNo">I can\'t do this one</button>':''}</div></form>`;
+  const part={asked:()=>form,declined:()=>`<div class="card"><h2>You said no to this one</h2><p>Changed your mind? You can still send a price.</p></div>${form}`,priced:()=>`<div class="card"><h2>Price sent</h2><p>The board is comparing prices. This page will say if you are chosen.</p></div>${facts}<details class="card"><summary>Change your price</summary>${form.replace('class="card" ','')}</details>`,
+   won:()=>`<div class="card"><h2>You got the job</h2><p>${y.visit_on?`You are booked for <b>${esc(visitText(y))}</b>.`:'Pick the day you will come. The board and the person waiting are told right away.'}</p></div>${facts}<form class="card" data-submit="bidVisit"><h2>${y.visit_on?'Change the visit':'Book your visit'}</h2><div class="two"><label class="f">Date<input name="on" type="date" required min="${v.today}" value="${esc(y.visit_on)}"></label><label class="f">Time (optional)<input name="window" maxlength="60" placeholder="9 to 11 AM" value="${esc(y.visit_window)}"></label></div><div><button class="main">Save visit</button></div></form>`,
+   finished:()=>`<div class="card"><h2>Finished. Thank you</h2><p>The board has marked this job done.</p></div>${facts}`,lost:()=>`<div class="card"><h2>The board chose another contractor</h2><p>Thank you for your price. They have it on file for next time.</p></div>${facts}`,closed:()=>'<div class="card"><h2>This job is closed</h2><p>No price is needed any more. Thank you.</p></div>'}[v.state];
+  el('app').innerHTML=`<header><div class="bar"><span class="logo">${esc(a.name)}</span></div></header><main><div class="read part"><p class="soft">For ${esc(v.contractor)}</p><h1>${v.state==='asked'?'Can you do this job?':esc(v.scope.length>70?v.type:v.scope)}</h1>
+   <div class="card"><div class="row"><span class="tag">${esc(v.type)}</span>${v.urgent?'<span class="tag bad">Urgent</span>':''}${v.state==='asked'?`<span class="soft">Answer by ${dated(v.due_on)}</span>`:''}</div><p class="pre">${esc(v.scope)}</p>${v.place||a.address?`<p class="soft">${[v.place,a.address].filter(Boolean).map(esc).join(', ')}</p>`:''}${v.photos.length?`<div class="shots">${v.photos.map(f=>`<a href="/bids/${token}/photos/${f.id}" target="_blank" class="shot"><img src="/bids/${token}/photos/${f.id}" alt="${esc(f.filename)}"></a>`).join('')}</div>`:''}</div>${part()}${call?`<p class="soft">Questions? ${call}</p>`:''}</div></main>`;
+  document.title=`A job at ${a.name}`;demoBar()}
+/* ---------- the demo: play any part in one tap, or follow one leak from start to finish ---------- */
+let cfg={};
+const CAST=[['owner','Maya','Owner','Owns Unit 101. Reported the broken pool doors.'],['renter','Chris','Renter','Rents Unit 105. Can report problems, but not vote.'],['board','Sam','Board','Runs the community with two others.'],['contractor','Contractor','Contractor','Gets a link, sends a price. No account.']];
+const TOUR=[['owner',()=>'#/new','Water is dripping through your ceiling. Say so in one line, tick "It can\'t wait", and send it.'],
+ ['board',t=>'#/request/'+t,'Maya\'s report reached the board. Under Repair, press "Make their links" to ask the contractors that are ticked.'],
+ ['contractor',null,'This is the link the contractor got. No account, no phone tag. Send a price under $500.'],
+ ['board',t=>'#/request/'+t,'The price is in. Approve it. Under $500 takes one board member; more takes two.'],
+ ['contractor',null,'You got the job. Pick a day and save it.'],
+ ['board',t=>'#/request/'+t,'The work is done. Press "Finish the work" and enter what it cost.'],
+ ['owner',t=>'#/request/'+t,'Back to Maya. She sees who fixed it, when, and what it cost. Every owner sees the cost too, but never who reported it.']];
+const tour=()=>{try{return JSON.parse(localStorage.getItem('tour'))}catch{return null}},setTour=t=>{t?localStorage.setItem('tour',JSON.stringify(t)):localStorage.removeItem('tour');demoBar()};
+const playing=()=>bidToken()?'contractor':CAST.find(c=>me?.user.email===`${c[0]}@example.com`)?.[0];
+function demoBar(){
+  let bar=el('demo');const on=cfg.demo&&cfg.devLogin&&(me||bidToken());document.body.classList.toggle('demo',!!on);
+  if(!on)return bar?.remove();
+  if(!bar){bar=document.createElement('div');bar.id='demo';bar.setAttribute('role','region');bar.setAttribute('aria-label','Demo');el('app').before(bar)}
+  const t=tour(),s=t&&TOUR[t.n],who=playing(),last=t?.n===TOUR.length-1,html=`${s?`<div class="step"><p><small>Step ${t.n+1} of ${TOUR.length}. You are ${s[0]==='contractor'?'the contractor':CAST.find(c=>c[0]===s[0])[1]}</small>${esc(s[2])}</p><div class="row"><button data-do="tourEnd">Stop</button><button class="go" data-do="tourNext">${last?'Finish':'Next'}</button></div></div>`:''}
+   <div class="who-am"><b>Demo</b>${CAST.map(([k,n,r])=>`<button data-do="tryAs" data-as="${k}" aria-pressed="${k===who}">${n===r?n:`${n}, ${r.toLowerCase()}`}</button>`).join('')}${s?'':'<button class="go" data-do="tourStart">Take the tour</button>'}</div>`;
+  if(bar.innerHTML!==html)bar.innerHTML=html}
+// Becomes one of the four, and opens a page. The contractor has no account, only a link.
+async function become(who,to='#/home'){
+  if(who==='contractor'){cfg=await api('GET','/config');if(!cfg.bid)throw new Error('No contractor has been asked for a price yet. Ask one as the board.');to='#/bid/'+cfg.bid.token}
+  else{await api('POST','/auth/dev',{try:who});view=who==='board'?'board':null;if(view)keepView()}
+  history.pushState(null,'',to);await boot()}
+async function tourGo(n){
+  const t=tour()??{},[who,to]=TOUR[n];
+  if(n>0&&!t.ticket)throw new Error('Send the report first, then press Next.');
+  if(who==='contractor'){const c=await api('GET','/config');
+    if(c.bid?.ticket_id!==t.ticket)throw new Error('Press "Make their links" first, then Next.');
+    if(n===4&&c.bid.state!=='won')throw new Error('Approve the price first, then press Next.')}
+  if(n===3||n===5){const v=await api('GET','/bids/'+(bidToken()??(await api('GET','/config')).bid?.token));if(n===3?!v.yours:!v.yours?.visit_on)throw new Error(n===3?'Send a price first, then press Next.':'Save the visit first, then press Next.')}
+  if(n===6&&(await api('GET','/tickets/'+t.ticket)).ticket.status!=='done')throw new Error('Finish the work first, then press Next.');
+  setTour({...t,n});await become(who,to?.(t.ticket))}
 function repairCard(v){
   const r=v.repair,t=v.ticket;if(!r)return '';
   if(!board())return r.jobs.map(j=>`<div class="card"><div class="row between"><h2>${esc(j.summary)}</h2>${jobState(j)}</div>${jobFacts(j)}</div>`).join('');
   const done=r.jobs.filter(j=>j.finished_on),now=r.jobs.find(j=>j.approved_cents!==null&&!j.finished_on),quotes=now||t.status==='done'?[]:r.jobs.filter(j=>j.approved_cents===null).sort((a,b)=>a.amount_cents-b.amount_cents);
   if(t.status==='done'&&!done.length)return '';
   return `<div class="card"><h2>Repair</h2>${[...done,now].filter(Boolean).map(j=>jobCard(j,t)).join('<hr>')}
-   ${now||t.status==='done'?'':`${quotes.length?'':'<p class="soft">Need a contractor? Add their quote. Add two or three to compare.</p>'}${quotes.length?`<div class="quotes">${quotes.map(j=>quoteCard(j,t,quotes[0].amount_cents,quotes.length>1)).join('')}</div>`:''}
-    <details ${quotes.length?'':'open'}><summary>Add a quote</summary><form data-submit="addQuote" data-id="${t.id}"><div class="two"><label class="f">Contractor<input name="contractor" list="contractors" required maxlength="200" autocomplete="off"></label><datalist id="contractors">${r.contractors.map(c=>`<option value="${esc(c)}">`).join('')}</datalist><label class="f">Price in dollars<input name="amount" type="number" min="0" max="20000000" step="0.01" inputmode="decimal" required></label></div>
+   ${now||t.status==='done'?'':`${quotes.length?'':'<p class="soft">Ask two or three contractors, then compare what they send.</p>'}${quotes.length?`<div class="quotes">${quotes.map(j=>quoteCard(j,t,quotes[0].amount_cents,quotes.length>1)).join('')}</div>`:''}
+    ${r.bids.length?`<div><h3>Asked for a price</h3>${r.bids.map(b=>bidder(b,t)).join('')}</div>`:''}
+    <details ${quotes.length||r.bids.length?'':'open'}><summary>${r.bids.length?'Ask someone else':'Ask contractors for a price'}</summary>${bidForm(v)}</details>
+    <details><summary>Type in a quote you already have</summary><form data-submit="addQuote" data-id="${t.id}"><div class="two"><label class="f">Contractor<input name="contractor" list="contractors" required maxlength="200" autocomplete="off"></label><datalist id="contractors">${r.contractors.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist><label class="f">Price in dollars<input name="amount" type="number" min="0" max="20000000" step="0.01" inputmode="decimal" required></label></div>
      <label class="f">What will they do?<input name="summary" required maxlength="140" placeholder="Replace the leaking pipe by the pool" value="${esc(quotes[0]?.summary)}"><span class="soft">Every owner sees this once it is approved, so leave out names and unit numbers.</span></label><label class="f">Note for the board (optional)<input name="note" maxlength="1000" placeholder="Can come Tuesday, one year warranty"></label><div><button class="main">Add quote</button></div><p class="soft">Already covered by a contract? Enter 0.</p></form></details>`}</div>`}
 const workRow=j=>`<div class="line"><div><b>${esc(j.summary)}</b> ${jobState(j)}<br>${esc(j.contractor)}, ${esc(j.type)}${j.emergency?' <span class="tag bad">Emergency</span>':''}<div class="soft">${[j.finished_on?`Finished ${dated(j.finished_on)}`:j.visit_on?`Visit ${esc(visitText(j))}`:'No visit date yet',j.over_reason&&`Why it cost more: ${esc(j.over_reason)}`,j.ticket_id&&`<a href="#/request/${j.ticket_id}">Open request</a>`].filter(Boolean).join('<br>')}</div></div><div class="reach"><b>${dollars(j.final_cents??j.approved_cents)}</b><div class="soft">${j.finished_on?(j.final_cents!==j.approved_cents?`${dollars(j.approved_cents)} approved`:'as approved'):'approved'}</div></div></div>`;
 // What this year's finished repairs cost, by type of problem.
@@ -485,7 +552,7 @@ const auditText=e=>{const u=e.unit??'A unit';return {
   proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
   sqft_changed:`Square footage changed for ${e.title}`,dues_set:`Dues set ${e.title}`,dues_settings:'Changed when dues are due',ledger_added:`${u}: ${e.title}`,bank_connected:'Connected a bank account',bank_removed:'Removed their bank account',autopay_on:`${u}: autopay turned on`,autopay_off:`${u}: autopay stopped, ${e.title}`,payment_started:`${u}: bank payment of ${e.title} started`,payment_paid:`${u}: bank payment of ${e.title} finished`,payment_failed:`${u}: bank payment of ${e.title} failed`,payment_returned:`${u}: the bank returned ${e.title}`,ledger_undone:`${u}: undid a ${e.title}`,unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,quote_added:`Quote added: ${e.title}`,quote_removed:`Quote removed: ${e.title}`,quote_approval:`Approved a quote: ${e.title}`,quote_unapproved:`Took back their approval: ${e.title}`,repair_approved:`Repair approved: ${e.title}`,repair_emergency:`Approved alone as an emergency: ${e.title}`,repair_finished:`Repair finished: ${e.title}`,repair_cancelled:`Repair cancelled: ${e.title}`,contractor_added:`Contractor added: ${e.title}`,contractor_changed:`Contractor changed: ${e.title}`,contractor_removed:`Contractor removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
   community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',phone_added:`Phone service added: ${e.title}`,phone_removed:`Phone service removed: ${e.title}`,announcement_posted:`Announced: ${e.title}`,announcement_emailed:`Emailed everyone: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
-  document_added:`Document added: ${e.title}`,document_removed:`Document removed: ${e.title}`,event_added:`Event added: ${e.title}`,event_removed:`Event removed: ${e.title}`,mailing_changed:`${u}: mailing address changed`,occupancy_set:`${u}: ${e.title}${e.people?`, ${many(e.people,'person','people')} listed`:''}`,rule_added:`Rule added: ${e.title}`,rule_changed:`Rule changed: ${e.title}`,rule_removed:`Rule removed: ${e.title}`,info_added:`Information added: ${e.title}`,info_changed:`Information changed: ${e.title}`,info_removed:`Information removed: ${e.title}`,
+  document_added:`Document added: ${e.title}`,document_removed:`Document removed: ${e.title}`,event_added:`Event added: ${e.title}`,event_removed:`Event removed: ${e.title}`,mailing_changed:`${u}: mailing address changed`,bids_asked:`Asked for prices: ${e.title}`,bid_withdrawn:`Withdrew the link for ${e.title}`,quote_received:`Price received: ${e.title}`,occupancy_set:`${u}: ${e.title}${e.people?`, ${many(e.people,'person','people')} listed`:''}`,rule_added:`Rule added: ${e.title}`,rule_changed:`Rule changed: ${e.title}`,rule_removed:`Rule removed: ${e.title}`,info_added:`Information added: ${e.title}`,info_changed:`Information changed: ${e.title}`,info_removed:`Information removed: ${e.title}`,
   violation_opened:`${u}: violation opened, ${e.title}`,violation_closed:`${u}: violation ${e.outcome==='fixed'?'fixed':'withdrawn'}, ${e.title}`,violation_date_changed:`${u}: new date for ${e.title}`}[e.type]??e.type.replaceAll('_',' ')};
 const auditRows=l=>l.map(e=>`<tr><td>${esc(auditText(e))}<br><span class="soft">${[e.meeting,e.by&&`by ${e.by}`].filter(Boolean).map(esc).join(', ')}</span></td><td class="soft">${e.at?when(e.at):''}</td></tr>`).join('');
 const iso=v=>v?new Date(v).toISOString():null;
@@ -495,7 +562,7 @@ const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short
 const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
 // Messages, photos and status changes in one time-ordered conversation.
 function thread(v){
-  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',urgent_changed:'Urgent',type_changed:'Type',reopened:'Reopened',repair_approved:'Repair approved',visit_set:'Visit',repair_finished:'Work finished',repair_cancelled:'Repair cancelled'};
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',urgent_changed:'Urgent',type_changed:'Type',reopened:'Reopened',repair_approved:'Repair approved',bids_asked:'Prices asked from',visit_set:'Visit',repair_finished:'Work finished',repair_cancelled:'Repair cancelled'};
   const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.type==='finish_date_moved'?e.detail.replace(/^(\S+) -> (\S+): /,(_,a,b)=>`${dated(a)} to ${dated(b)}. `):e.detail;
   const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${['board','renter','resident'].includes(x.author_role)&&!(x.mine&&x.author_role!=='board')?`, ${x.author_role}`:''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
   const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
@@ -560,6 +627,7 @@ async function requestForm(ask){
    ${ask?'<label class="f">Your question, in one line<input name="title" required maxlength="200"></label>'
     :`<label class="f">What needs attention, and where?<textarea name="title" rows="2" required maxlength="${REPORT_MAX}" data-input="left" aria-describedby="left" placeholder="Water leaking under the kitchen sink"></textarea></label>
    <div class="row between"><label class="btn pickfile"><span>Add a photo</span><input name="files" type="file" accept="image/*,video/*" multiple data-change="picked"></label><span class="soft" id="left">${REPORT_MAX} characters left</span></div>`}
+   ${ask?'':`<label class="opt"><input type="checkbox" name="urgent"><span><b>It can't wait.</b> Water is running, something is dangerous, or a home can't be locked. The board should answer within an hour.</span></label>`}
    ${renter()&&!ask?`<fieldset><legend>Where is it?</legend>${[...units.map(l=>[l.id,`In or at my home, ${unitName(l.address)}`]),['','A shared area']].map(([k,t])=>`<label class="opt"><input type="radio" name="lot" value="${esc(k)}" required><span>${esc(t)}</span></label>`).join('')}<p class="soft">The owner of your home also sees what you report about it. Shared areas go to the board only.</p></fieldset>`:''}
    ${ask||log?`<div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,unitName(l.address)]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
    <label class="f">${ask?'Topic':'Type'}<select name="category">${ask?'':'<option value="">Suggest one for me</option>'}${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`:''}
@@ -616,7 +684,7 @@ const pages={
  async home(){
   const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
   const own=(u,none)=>renter()?none:get(u,none); // for owners and the board
-  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress,repairs,dues]=await Promise.all([votes()?api('GET',`/orgs/${ORG}/voting`):{meetings:[]},get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),own('violations',{violations:[]}),own('resales',{resales:[]}),own('progress',null),board()?get('repairs',null):null,!member()||renter()?null:board()?api('GET',`/orgs/${ORG}/dues`):Promise.all(com.lots.map(l=>api('GET',`/units/${encodeURIComponent(l.id)}/dues`)))]);
+  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress,repairs,dues]=await Promise.all([votes()?api('GET',`/orgs/${ORG}/voting`):{meetings:[]},get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),own('violations',{violations:[]}),own('resales',{resales:[]}),own('progress',null),own('repairs',null),!member()||renter()?null:board()?api('GET',`/orgs/${ORG}/dues`):Promise.all(com.lots.map(l=>api('GET',`/units/${encodeURIComponent(l.id)}/dues`)))]);
   const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>first(a,b)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
@@ -636,7 +704,8 @@ const pages={
    ...violations.filter(x=>x.unread&&(board()||!(x.mine&&x.status!=='done'))).map(x=>[`#/request/${x.id}`,`New reply: ${x.title}`,x.address]),
    ...active.filter(t=>t.unread).map(t=>[`#/request/${t.id}`,`New reply: ${t.title}`,'']),
   ].filter(Boolean);
-  return `<div class="row between"><h1>${board()?'Board home':'Home'}</h1>${member()?requestButtons():''}</div>${homeTabs([
+  const fixed=(repairs?.finished??[]).filter(j=>Date.now()-new Date(j.finished_on)<365*864e5),stat=(h,n,t)=>`<a class="card" href="${h}"><span class="big">${n}</span><span class="soft">${t}</span></a>`;
+  return `<div class="row between"><h1>${board()?'Board home':'Home'}</h1>${member()?requestButtons():''}</div>${fixed.length||repairs?.active.length?`<div class="stats">${stat('#/repairs',fixed.length,'repairs finished in the past year')}${stat('#/repairs',repairs.active.length,'being fixed now')}${stat('#/repairs',whole(fixed.reduce((s,j)=>s+j.final_cents,0)),'spent on repairs in the past year')}</div>`:''}${homeTabs([
    ['now','Needs you',todo.length,`${todo.length?`<div class="todo">${todo.map(([h,t,n])=>`<a ${h?`href="${h}"`:'href="#/home" data-do="setView" data-view="resident"'}><b>${esc(t)}</b><span class="soft">${esc(n)}</span></a>`).join('')}</div>`:`<div class="card"><h2>You are all caught up</h2><p class="soft">${renter()?'Replies to your requests show up here.':'Votes, replies and anything overdue show up here.'}</p></div>`}
     ${open.map(v=>`<a class="card" href="#/meeting/${v.meeting.id}"><div class="row between"><h2>${esc(v.meeting.title)}</h2><span class="tag ok">Open now</span></div>${quorumView(v.quorum)}</a>`).join('')}`],
    member()&&['requests','Requests',0,`${progress?progressCard(progress):''}<div class="row between"><h2>${board()?'Open requests':'Your open requests'}</h2><a href="#/requests">See all</a></div>${active.length?`<div class="pair">${active.slice(0,4).map(t=>ticketCard(t,board())).join('')}</div>`:'<p class="soft">None right now.</p>'}`],
@@ -1088,7 +1157,15 @@ const actions={
  month:async b=>{const by=Number(b.dataset.by),now=new Date(),at=by&&monthShown||now;monthShown=by?new Date(at.getFullYear(),at.getMonth()+by,1):null;
   el('month').outerHTML=monthView();el('month').querySelector(`[data-by="${by}"]`).focus()},
  moveFixBy:async b=>{const d=await ask({title:'Change the date',body:'The owners will see the new date.',input:'Fix it by',type:'date',value:b.dataset.now,ok:'Save date'});if(!d)return;await api('POST',`/violations/${b.dataset.id}/fix-by`,{fix_by:d});await render();toast('Date changed.')},
- tryAs:async b=>{await api('POST','/auth/dev',{try:b.dataset.as});location.hash='#/home';await boot()},
+ tryAs:async b=>{if(tour())setTour(null);await become(b.dataset.as)},
+ tourStart:async()=>{setTour({n:0});await tourGo(0)},
+ tourNext:async()=>{const t=tour();if(t.n<TOUR.length-1)return tourGo(t.n+1);setTour(null);
+  const [{costs},r]=await Promise.all([api('GET',`/orgs/${ORG}/costs`),api('GET',`/orgs/${ORG}/repairs`)]),boss=costs.filter(c=>/manag/i.test(c.purpose)).reduce((s,c)=>s+perYear(c),0),work=r.finished.reduce((s,j)=>s+j.final_cents,0);
+  if(await ask({title:'One leak, start to finish',body:`Nobody waited on hold, and every step is on the record. This made-up community pays ${whole(boss)} a year for management, and has spent ${whole(work)} on repairs. That is the money Fixlog wants to move to the people who fix things.`,ok:'See every repair'}))location.hash='#/repairs'},
+ tourEnd:async()=>setTour(null),
+ copyBid:async b=>{await navigator.clipboard.writeText(b.dataset.link);toast('Link copied. Paste it into a text or an email.')},
+ dropBid:async b=>{if(!await ask({title:`Withdraw the link for ${b.dataset.name}?`,body:'Their link stops working. You can ask them again later.',ok:'Withdraw'}))return;await api('DELETE','/bids/'+b.dataset.id);await render();toast('Withdrawn.')},
+ bidNo:async()=>{const reason=await ask({title:'Say no to this job?',body:'The board is told, so they can ask someone else.',input:'Why (optional)',optional:true,ok:'Say no'});if(reason===null)return;await api('POST',`/bids/${bidToken()}/decline`,{reason});await bidView();toast('Thank you. The board knows.')},
  addStep:()=>addStep(),
  addItem:()=>addItem(),
  addElection:()=>addItem('election'),
@@ -1184,8 +1261,9 @@ const submits={
  createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
   const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
   try{say('Sending');
-   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value.replace(/\s+/g,' '),description:f.description?.value,category:f.category?.value||undefined,lot_id:(f.lot?.type==='radio'?document.querySelector('main [name=lot]:checked'):f.lot)?.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
+   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value.replace(/\s+/g,' '),description:f.description?.value,category:f.category?.value||undefined,...(f.urgent?.checked?{urgent:true}:{}),lot_id:(f.lot?.type==='radio'?document.querySelector('main [name=lot]:checked'):f.lot)?.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
    // The request is saved from here on. Files that fail are kept on its page, so nobody files it twice.
+   if(tour()&&!tour().ticket)setTour({...tour(),ticket:receipt.ticket_id});
    const failed=await upload(receipt.ticket_id,files,false,say);
    location.hash='#/request/'+receipt.ticket_id;
    if(failed)toast(`Your request was saved, but ${failed} of ${files.length} files did not arrive. You can send them again here.`,true);
@@ -1196,6 +1274,12 @@ const submits={
   if(body)await retry(()=>api('POST',`/tickets/${id}/messages`,{body,internal,client_id:f.dataset.key}));
   f.body.value='';const failed=files.length?await upload(id,files,internal,t=>toast(t)):0;await render();
   if(failed)toast(`${failed} of ${files.length} files did not arrive. You can send them again here.`,true);else toast('Sent.')},
+ askBids:async f=>{const box=document.querySelector('form[data-submit=askBids]'),contractors=[...box.querySelectorAll('[data-firm]:checked')].map(x=>x.dataset.firm);if(f.fresh.value.trim())contractors.push(f.fresh.value.trim());
+  if(!contractors.length)throw new Error('Tick at least one contractor, or type a new one.');
+  const {sent}=await api('POST',`/tickets/${f.dataset.id}/bids`,{contractors,scope:f.scope.value,place:f.place.value,due_on:f.due.value,photos:[...box.querySelectorAll('[data-photo]:checked')].map(x=>x.dataset.photo)}),mailed=sent.filter(s=>s.emailed).length;
+  await render();toast(mailed===sent.length?`${many(mailed,'contractor')} emailed.`:mailed?`${mailed} emailed. Send the others their link by text or email.`:`${many(sent.length,'link')} ready. Send ${sent.length>1?'each one':'it'} by text or email.`)},
+ bidPrice:async f=>{await api('POST',`/bids/${bidToken()}/price`,{amount:Number(f.amount.value),summary:f.summary.value,note:f.note.value,start_on:f.start.value||undefined});await bidView();scrollTo(0,0);toast('Your price was sent.')},
+ bidVisit:async f=>{await api('POST',`/bids/${bidToken()}/visit`,{on:f.on.value,window:f.window.value});await bidView();scrollTo(0,0);toast('Visit booked. Everyone was told.')},
  addQuote:async f=>{await api('POST',`/tickets/${f.dataset.id}/quotes`,{contractor:f.contractor.value,amount:Number(f.amount.value),summary:f.summary.value,note:f.note.value});await render();toast('Quote added.')},
  setVisit:async f=>{const {id,fixby}=f.dataset,on=f.on.value;await api('POST',`/jobs/${id}/visit`,{on,window:f.window.value});await render();toast(on>fixby?'Visit saved. It is after the finish date, so move that date too.':'Visit saved.')},
  finishJob:async f=>{const {id,ticket}=f.dataset,files=[...f.files.files],cost=Number(f.cost.value);
@@ -1366,14 +1450,16 @@ async function render(){
   const at='#/'+p,area='#/'+tab[0];
   document.querySelectorAll('.side a').forEach(a=>{const h=a.getAttribute('href'),on=p!=='communities'&&(h===at||h===area&&!!a.closest('.tabs'));on?a.setAttribute('aria-current',h===at?'page':'true'):a.removeAttribute('aria-current')});
   if(shown!==key){scrollTo(0,0);shown=key}
+  demoBar();
 }
 document.addEventListener('keydown',e=>{const b=e.target.closest?.('[role=tab]'),to={ArrowLeft:-1,ArrowRight:1}[e.key];if(!b||!to)return;
   const all=[...b.parentNode.children],next=all[(all.indexOf(b)+to+all.length)%all.length];e.preventDefault();pickHome(next.dataset.tab);next.focus()});
-addEventListener('hashchange',()=>{checkVersion();render()});
+addEventListener('hashchange',()=>{checkVersion();if(bidToken())return bidView();if(el('main'))render();else boot()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepView();checkVersion()}});
 addEventListener('focus',keepView);
 async function boot(){
   checkVersion();
+  cfg=await api('GET','/config').catch(()=>({}));if(bidToken())return bidView();
   try{me=await api('GET','/me')}catch(e){me=null;if(e.status!==401)fail(e);return loginView().catch(fail)}
   shown=null;
   com=me.communities.find(c=>c.id===localStorage.getItem('community'))??me.communities[0]??null;ORG=com?.id;
@@ -1386,10 +1472,14 @@ async function boot(){
   await render();
 }
 async function loginView(){
-  const cfg=await api('GET','/config');
+  const signIn=cfg.devLogin?`<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div></form>`:'';
+  localStorage.removeItem('tour');demoBar();document.title='Fixlog';
+  if(cfg.demo&&cfg.devLogin){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main class="start"><div class="part"><h1>Your dues should fix things.</h1><p class="lead">Fixlog runs a community without a management company. Report a problem, get prices from contractors, approve one, and see what every repair cost.</p></div>
+   <div class="row"><button class="main" data-do="tourStart">Follow one leak, start to finish</button><span class="soft">Two minutes. You play every part.</span></div>
+   <div class="part"><h2>Or look around as</h2><div class="cast">${CAST.map(([k,n,r,d])=>`<button data-do="tryAs" data-as="${k}"><i>${n[0]}</i><b>${n===r?n:`${n}, ${r.toLowerCase()}`}</b><span>${d}</span></button>`).join('')}</div></div>
+   <details class="card"><summary>Sign in as someone else</summary>${signIn}<p class="soft">Everyone here is made up, and everything starts over when Fixlog restarts.</p></details></main>`;return}
   el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>Sign in</h1><p>Report problems, reach your board and vote, all in one place.</p><div id="g"></div>
-   ${cfg.devLogin?`${cfg.demo?`<h2>Look around the demo</h2><div class="row"><button class="main" data-do="tryAs" data-as="owner">Try as owner</button><button data-do="tryAs" data-as="renter">Try as renter</button><button data-do="tryAs" data-as="board">Try as board</button></div><h2>Or sign in as anyone</h2>`:''}<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div>
-   <p class="soft">${cfg.demo?'Development sign-in, used because Google is not set up. The first person to sign in runs the demo community.':'Test sign-in, used because Google is not set up. It has no password, so Fixlog only answers on this computer. Do not share it online until Google sign-in is on.'}</p></form>`:''}</div></main>`;
+   ${cfg.devLogin?`${signIn}<p class="soft">Test sign-in, used because Google is not set up. It has no password, so Fixlog only answers on this computer. Do not share it online until Google sign-in is on.</p>`:''}</div></main>`;
   if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google||!el('g'))return;clearInterval(t);
     google.accounts.id.initialize({client_id:cfg.googleClientId,callback:r=>api('POST','/auth/google',{credential:r.credential}).then(boot).catch(fail)});
     google.accounts.id.renderButton(el('g'),{theme:'outline',size:'large'})},200);

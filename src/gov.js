@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import fstatic from '@fastify/static';
 import { OAuth2Client } from 'google-auth-library';
 import { toAnswer } from './occupancy.js';
+import { DEMO_BOARD } from './seed.js';
 import { countElection, METHODS, MAX_CANDIDATES } from './election.js';
 
 const CHOICES = ['yes', 'no', 'abstain'];
@@ -34,7 +35,7 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 // undefined = not a valid date, null = none given
 const date = (s) => { if (s === undefined || s === null || s === '') return null; const d = new Date(s); return typeof s === 'string' && !isNaN(d) ? d.toISOString() : undefined; };
 
-export async function registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies }) {
+export async function registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, demoBid }) {
   const devMode = !googleClientId && process.env.NODE_ENV !== 'production';
   await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false,
     // Google's sign-in button needs to know which site it is on, and may open a popup that reports back here.
@@ -73,7 +74,7 @@ export async function registerGov(app, { pool, homes, me, access, communitiesOf,
   async function joinDemo(address, lead = true) {
     if (await one('SELECT id FROM occupants WHERE email=$1 AND removed_at IS NULL', [address])) return; // listed by an owner, so not one themselves
     if (lead) for (const o of await q('SELECT id FROM orgs WHERE created_by IS NULL'))
-      if (!(await one('SELECT email FROM org_board WHERE org_id=$1 LIMIT 1', [o.id]))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, address]);
+      if (!(await q('SELECT email FROM org_board WHERE org_id=$1', [o.id])).some(b => !DEMO_BOARD.includes(b.email))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, address]);
     if (await one('SELECT lot_id FROM lot_owners WHERE email=$1', [address])) return;
     const taken = new Set((await q('SELECT lot_id FROM lot_owners')).map(r => r.lot_id));
     const lot = (await q('SELECT l.id FROM lots l JOIN orgs o ON o.id=l.org_id WHERE o.created_by IS NULL ORDER BY l.id')).find(l => !taken.has(l.id));
@@ -93,7 +94,7 @@ export async function registerGov(app, { pool, homes, me, access, communitiesOf,
   const ownedLots = (u) => q('SELECT l.* FROM lots l JOIN lot_owners o ON o.lot_id=l.id WHERE o.email=$1 ORDER BY l.address', [u.email]);
   const owns = async (u, lotId) => !!(await one('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [lotId, u.email]));
 
-  app.get('/config', async () => ({ googleClientId: googleClientId ?? null, devLogin: devMode, demo }));
+  app.get('/config', async () => ({ googleClientId: googleClientId ?? null, devLogin: devMode, demo, ...(demo && devMode ? { bid: await demoBid() ?? null } : {}) }));
   // Checks Google's signature, that the token was made for this app, and that it has not expired.
   const google = new OAuth2Client(googleClientId);
   const verify = verifyGoogle ?? (async (idToken) => (await google.verifyIdToken({ idToken, audience: googleClientId })).getPayload());

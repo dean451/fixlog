@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { build, schemaSql } from './app.js';
 import { openDatabase, StartupError } from './db.js';
 import { seed } from './seed.js';
@@ -39,5 +40,7 @@ if (mail) setInterval(() => app.sendAlerts().catch(e => app.log.error(e)), 60 * 
 // Without Google, anyone could sign in as anyone; with it, sign-ins would cross the network unencrypted.
 const host = process.env.HOST ?? (DATABASE_URL && NODE_ENV !== 'production' ? 'localhost' : '0.0.0.0');
 const port = Number(process.env.PORT ?? (process.argv.includes('--demo') ? 3001 : 3000));
-try { await app.listen({ port, host }); }
+// npm run update stops the Fixlog that runs from this folder, and this is how it finds it.
+const pidFile = new URL('../.fixlog.pid', import.meta.url);
+try { await app.listen({ port, host }); if (!demoOnly) await writeFile(pidFile, String(process.pid)); }
 catch (e) { if (e.code === 'EADDRINUSE') stop(`Something is already running on port ${port}, probably an earlier Fixlog. Stop it first.`); throw e; }

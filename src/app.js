@@ -33,7 +33,7 @@ import { registerCommunity } from './community.js';
 import { registerHomes } from './homes.js';
 import { registerOpen } from './open.js';
 import { registerMail } from './mail.js';
-import { registerIntake } from './intake.js';
+import { registerIntake, URGENT_HOURS } from './intake.js';
 import { registerDues } from './dues.js';
 import { registerPay } from './pay.js';
 import { registerRepairs } from './repairs.js';
@@ -195,6 +195,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
           requester_contact: { type: 'string', maxLength: 200 },
           category: { type: 'string' },
           client_id: { type: 'string', maxLength: 100 },
+          urgent: { type: 'boolean' },
           lot_id: { type: ['string', 'null'] },
           about_lot_id: { type: ['string', 'null'] },
           rule_id: { type: ['string', 'null'] },
@@ -231,14 +232,16 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const onBehalf = board && !!(b.requester_name || b.requester_contact);
     const contact = onBehalf ? b.requester_contact || null : u.email;
     const living = u.role === 'resident' ? await homes.unitsOf(org.id, u.email) : [];
-    const due = new Date(Date.now() + org.sla_hours * 3600 * 1000), fixBy = endOfDay(Date.now() + org.fix_days * 864e5);
+    // Someone who says it can't wait gets the same short deadline as an urgent phone call. The board can take the mark off.
+    const urgent = b.urgent === true && !TOPICS.includes(category);
+    const due = new Date(Date.now() + (urgent ? Math.min(URGENT_HOURS, org.sla_hours) : org.sla_hours) * 3600 * 1000), fixBy = endOfDay(Date.now() + org.fix_days * 864e5);
     await pool.query(
-      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf, fix_by, from_resident)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf, fix_by, from_resident, urgent)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [id, org.id, b.title, b.description ?? null, name, contact, channel,
-       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString(), living.length ? residentLabel((living.find(l => l.id === b.lot_id) ?? living[0]).occupancy) : null]);
+       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString(), living.length ? residentLabel((living.find(l => l.id === b.lot_id) ?? living[0]).occupancy) : null, urgent]);
     await log(id, 'created', `via ${channel}`);
-    await alert(id, 'board', TOPICS.includes(category) ? 'New question or report' : 'New request', u.id);
+    await alert(id, 'board', urgent ? 'URGENT' : TOPICS.includes(category) ? 'New question or report' : 'New request', u.id);
     if (living.length && b.lot_id) await alert(id, 'unit', 'Reported by the person living in your unit', u.id);
     return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), fix_by: fixBy.toISOString(), attachments: 0 } });
   });
@@ -466,13 +469,13 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
-  const { audit } = await registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
+  const { audit } = await registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, demoBid: () => repairs.demoBid() });
   await registerCommunity(app, { pool, me, access, audit, announce, mailingList, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });
   await registerPay(app, { pool, me, access, audit, pay, demo });
   registerOccupancy(app, { pool, me, audit, store: homes });
-  repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, isRepair: (t) => t.kind === 'request' && !TOPICS.includes(t.category) });
+  repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, sendStored, mail, isRepair: (t) => t.kind === 'request' && !TOPICS.includes(t.category) });
   await registerHomes(app, { pool, homes, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;
