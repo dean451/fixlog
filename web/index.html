@@ -916,12 +916,13 @@ const ICONS={
  units:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',
  rules:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
  audit:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
+// My unit (residents) and Manage (board) share the last place, so nothing else moves when someone switches views.
 const TABS=[
  ['home','Home','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',['home']],
- ['unit','My unit','<path d="M6 21V4h12v17M3 21h18M14 12v1"/>',['unit']],
  ['requests','Requests','<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',['requests','done','request','new','ask','violations','report-rule','new-violation','resales','resale']],
  ['meetings','Meetings','<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',['meetings','voting','proxies','past','meeting','new-meeting','sign','proxy','desk','deskunit']],
  ['announcements','Community','<path d="M5 20V6l7-3v17M12 9h7v11M3 20h18M8 9v0M8 13v0M15.500 13v0M15.500 16v0"/>',['announcements','new-announcement','documents','calendar','new-event','contacts','directory','edit-rule','edit-info','costs','edit-cost']],
+ ['unit','My unit','<path d="M6 21V4h12v17M3 21h18M14 12v1"/>',['unit']],
  ['settings','Manage','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',['settings','units','rules','audit','unit']]];
 // Pages that only make sense for the board, and pages that work in both views (so switching can stay on them).
 const BOARD_ONLY=['settings','units','rules','audit','new-meeting','new-announcement','new-event','edit-rule','edit-info','new-violation','desk','deskunit','edit-cost'];
