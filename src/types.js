@@ -17,6 +17,7 @@ const HINTS = [
   ['Heating and cooling', /\b(a\/?c|air condition(er|ing)|hvac|furnace|heater|heating|thermostat|condenser)\b(?<!water heater)/],
   ['Water leak', /\b(leak(s|ed|ing|y)?|burst|dripping|drips?|water (stain|damage|coming)|wet (ceiling|wall|carpet))\b/],
   ['Plumbing', /\b(plumbing|toilets?|sinks?|faucets?|showers?|tubs?|clog(s|ged)?|drains?|sewage|sewer|pipes?|hot water|water heater|water pressure|no water|hose bib|spigot)\b/],
+  ['Gates, fences and locks', /\b(fenc\w*|enclosures?)\b.{0,60}\b(rot\w*|broken|leaning|falling|fell|down|damaged|missing)\b/], // a rotting fence around the dumpsters is a fence job
   ['Trash and cleaning', /\b(trash|garbage|dumpsters?|recycling|litter|junk|dog (poop|waste)|graffiti|mattress|smells?|dirty|cleaning)\b/],
   ['Parking and towing', /\b(parking|parked|tow(ed|ing)?|cars?|vehicles?|trucks?|potholes?|carport|driveway)\b/],
   ['Gates, fences and locks', /\b(gates?|fenc(e|es|ing)|locks?|locked|keypad|key fob|fobs?|keys?|intercom|call box)\b/],
@@ -24,7 +25,7 @@ const HINTS = [
   ['Landscaping and trees', /\b(trees?|branch(es)?|limbs?|grass|lawn|weeds?|bushes|shrubs?|hedges?|mow(ed|ing)?|landscap\w*|irrigation|sprinklers?|mulch)\b/],
   ['Stairs, railings and walkways', /\b(stairs?|stairwell|steps?|railings?|handrails?|walkways?|sidewalks?|balcon(y|ies)|trip(ping)? hazard|landing)\b/],
   ['Windows and doors', /\b(windows?|doors?|glass|screens?|hinges?)\b/],
-  ['Walls, siding and paint', /\b(walls?|siding|paint(ed|ing)?|stucco|bricks?|trim|foundation|cracks?|cracked|peeling|rotten|rotting|wood rot|mold)\b/],
+  ['Walls, siding and paint', /\b(walls?|siding|paint(ed|ing)?|stucco|bricks?|trim|foundation|cracks?|cracked|peeling|rotten|rotting|wood rot|mold|fa[cç]ades?|stone(work)?|(power|pressure)[ -]?wash\w*)\b/],
   ['Electrical', /\b(electric(al|ity)?|outlets?|breakers?|power|wires?|wiring|sparks?|sparking)\b/],
 ];
 // Only a type this community uses. A board that changed its list still gets the ones it kept.

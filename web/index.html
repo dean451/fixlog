@@ -226,7 +226,7 @@ const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
   return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
 const renterTag=t=>t.from_resident&&!renter()?`<span class="tag">${esc(t.from_resident)}</span>`:'';
 const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${renterTag(t)}${urgentTag(t)}${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
-  <p class="soft">${place(t)}${who?`${place(t)?', ':''}from ${esc(t.requester_name||t.requester_contact)}`:''}${t.from_resident&&!renter()&&!who?`${place(t)?', ':''}from ${esc(t.requester_name)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
+  <p class="soft">${[place(t),(who||t.from_resident&&!renter())&&`from ${esc(t.requester_name||t.requester_contact)}`,t.status!=='done'&&t.fix_by&&`${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`].filter(Boolean).join(', ')}</p>${track(t)}</a>`;
 const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
 function quorumView(q,started=true){
   const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}% of ownership`;
