@@ -146,3 +146,12 @@ CREATE TABLE IF NOT EXISTS pay_banks (user_id text NOT NULL, org_id text NOT NUL
 CREATE TABLE IF NOT EXISTS autopay (lot_id text PRIMARY KEY, user_id text NOT NULL, from_month text NOT NULL, created_at timestamptz NOT NULL);
 -- status: 'new' (written down, maybe not sent), 'processing', 'paid', 'failed' or 'returned'. key: sent to Stripe so a repeat can't pay twice. month: set for autopay.
 CREATE TABLE IF NOT EXISTS payments (id text PRIMARY KEY, key text NOT NULL, org_id text NOT NULL, lot_id text NOT NULL, user_id text NOT NULL, amount_cents integer NOT NULL, status text NOT NULL, intent text, reason text, month text, refunded_cents integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL, done_at timestamptz, checked_at timestamptz);
+-- Repairs (see repairs.js). A request can have several jobs over time: quotes to choose from, and more work if it is reopened.
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS repair_limit_cents integer NOT NULL DEFAULT 0; -- one board member may approve up to this alone
+CREATE TABLE IF NOT EXISTS contractors (id text PRIMARY KEY, org_id text NOT NULL, name text NOT NULL, trade text, phone text, email text, insured_until text, archived boolean NOT NULL DEFAULT false);
+-- summary: the wording every owner sees. contractor: the name when the quote was added. fixed: whether the work solved it. Dates are 'YYYY-MM-DD'.
+CREATE TABLE IF NOT EXISTS jobs (id text PRIMARY KEY, org_id text NOT NULL, ticket_id text NOT NULL, contractor_id text NOT NULL, contractor text NOT NULL, summary text NOT NULL, amount_cents integer NOT NULL, note text,
+  created_by text NOT NULL, created_at timestamptz NOT NULL, approved_at timestamptz, emergency text, visit_on text, visit_window text, finished_on text, final_cents integer, over_reason text, fixed boolean, cancelled_at timestamptz);
+CREATE INDEX IF NOT EXISTS jobs_ticket ON jobs (ticket_id);
+CREATE INDEX IF NOT EXISTS jobs_org ON jobs (org_id);
+CREATE TABLE IF NOT EXISTS job_approvals (job_id text NOT NULL, email text NOT NULL, created_at timestamptz NOT NULL, PRIMARY KEY (job_id, email));

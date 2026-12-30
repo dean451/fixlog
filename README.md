@@ -15,8 +15,9 @@ It can't replace a management company on its own yet:
 
 | Works today | Still to build |
 | --- | --- |
+| Repairs: contractors, quotes, board approval, visits, and what each one cost | Paying contractors |
 | Requests with reply and finish deadlines, email alerts, and a community-wide count of open and overdue ones | A named person responsible, a public list of problems and their status |
-| Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
+| Meetings, proxies, votes and elections | Sign-in for renters, minutes, and notices of meetings |
 | Documents, rules, violation records, resale packets | Bills, budgets and bank reconciliation |
 | Dues by square footage, each unit's balance, and who is behind | Real bank payments and autopay (test mode works in the demo) |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
@@ -90,6 +91,17 @@ The board can move a finish date, but has to say why, and the person who filed t
 Every owner sees the same totals on the home page: how many requests are open and overdue, how long the oldest has waited, and how many had their finish date moved. They are counts by type only. Nothing shows who reported a problem, its title or its unit, and rule reports are counted with questions to the board.
 
 When you update an existing database, open requests get a finish date counted from the day they were filed, so old ones show as overdue right away.
+
+## Repairs
+A request about a problem can go all the way to a finished repair, on the request's own page:
+1. **Quotes.** The board adds each contractor's price and compares them side by side. Only the board sees quotes.
+2. **Approval.** More than half of the board approves one. Manage > Community can let one board member approve smaller amounts alone. It starts at $0. If a request is marked urgent, one person can approve at once, with a reason that goes on the record.
+3. **Visit.** The board books a date and time, and the person who reported the problem is told.
+4. **Finish.** The board enters what it cost and adds photos. If it cost more than was approved, they have to say why. If the visit didn't fix it, the cost is kept and the request stays open for another quote.
+
+Requests > Repairs and costs shows every owner the approved work: what it is, the contractor, the visit, the cost, and why anything went over. It uses the board's own wording and never shows the request, its unit or who reported it. Requests > Contractors is the board's list, with a warning when a contractor's insurance has ended.
+
+Which spending needs a vote at an open meeting is a question for the bylaws and an attorney. Fixlog counts approvals and doesn't decide whether they were enough.
 
 ## Units, rules and violations
 - **Your unit** (top corner): the household, a mailing address, and what neighbors may see. Everything is hidden from neighbors until someone ticks it, and co-owners with their own sign-in decide for themselves.

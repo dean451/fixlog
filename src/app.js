@@ -36,6 +36,7 @@ import { registerMail } from './mail.js';
 import { registerIntake } from './intake.js';
 import { registerDues } from './dues.js';
 import { registerPay } from './pay.js';
+import { registerRepairs } from './repairs.js';
 import { HOA_TYPES, OLD_TYPES, suggestType } from './types.js';
 
 // Fingerprint of the server's code on disk.
@@ -296,7 +297,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     }
     if (t.about_lot_id) ticket.about_address = (await rows('SELECT address FROM lots WHERE id=$1', [t.about_lot_id]))[0]?.address;
     if (t.rule_id && t.kind === 'request') ticket.rule_title = (await rows('SELECT title FROM house_rules WHERE id=$1', [t.rule_id]))[0]?.title;
-    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: e.rows };
+    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: e.rows, repair: await repairs.repairFor(t, u) };
   });
 
   app.get('/orgs/:orgId/categories', async (req, reply) => {
@@ -347,6 +348,16 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   // An open request always has a finish date. One that was closed before finish dates existed gets one when it opens again.
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 
+  let repairs; // set below, once everything it needs exists
+  async function setStatus(t, status, u, { quiet } = {}) {
+    if (status === t.status) return;
+    await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, t.id]);
+    if (t.status === 'done') await keepFixBy(t);
+    await log(t.id, 'status_changed', `${t.status} -> ${status}`);
+    const news = { scheduled: 'Scheduled', done: `Marked done (not fixed? You can reopen it for ${REOPEN_DAYS} days)` }[status];
+    if (news && !quiet) await alert(t.id, 'owner', news, u.id);
+  }
+
   app.patch('/tickets/:id', {
     schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 }, urgent: { type: 'boolean' }, category: { type: 'string' } } } },
   }, async (req, reply) => {
@@ -355,13 +366,8 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const { status, owner, urgent, category } = req.body;
     if (t.kind === 'violation') return reply.code(409).send({ error: 'a violation is closed from its own page' });
     if (category !== undefined && !(TOPICS.includes(t.category) ? [t.category] : typesFor(await getOrg(t.org_id))).includes(category)) return reply.code(400).send({ error: 'unknown category' });
-    if (status && status !== t.status) {
-      await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, req.params.id]);
-      if (t.status === 'done') await keepFixBy(t);
-      await log(req.params.id, 'status_changed', `${t.status} -> ${status}`);
-      const news = { scheduled: 'Scheduled', done: `Marked done (not fixed? You can reopen it for ${REOPEN_DAYS} days)` }[status];
-      if (news) await alert(t.id, 'owner', news, u.id);
-    }
+    if (status === 'done' && await repairs.activeJob(t.id)) return reply.code(409).send({ error: 'enter what the repair cost to finish it' });
+    if (status) await setStatus(t, status, u);
     if (owner !== undefined && owner !== t.owner) {
       await pool.query('UPDATE tickets SET owner=$1 WHERE id=$2', [owner, req.params.id]);
       await log(req.params.id, 'owner_assigned', owner);
@@ -440,6 +446,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });
   await registerPay(app, { pool, me, access, audit, pay, demo });
+  repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, isRepair: (t) => t.kind === 'request' && !TOPICS.includes(t.category) });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;
