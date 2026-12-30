@@ -97,3 +97,15 @@ test('conversation: replies acknowledge, notes stay internal, unread is tracked'
   assert.equal((await bob('POST', `${url}/messages`, { body: 'x' })).statusCode, 404);
   assert.equal((await app.inject({ method: 'POST', url: `${url}/messages`, payload: { body: 'x' } })).statusCode, 401);
 });
+
+test('an owner reports in one line, and the board sees their unit and picks the type', async () => {
+  const { ann, board, file } = await setup();
+  const id = await file(ann, { title: 'Water leaking under the kitchen sink' });
+  const t = (await board('GET', `/tickets/${id}`)).json().ticket;
+  assert.deepEqual([t.category, t.lot_id, t.from_units.length > 0, t.types.includes('Plumbing')], ['Other', null, true, true]);
+  assert.equal((await board('PATCH', `/tickets/${id}`, { category: 'Nonsense' })).statusCode, 400);
+  assert.equal((await board('PATCH', `/tickets/${id}`, { category: 'Plumbing' })).json().category, 'Plumbing');
+  assert.equal((await ann('PATCH', `/tickets/${id}`, { category: 'Other' })).statusCode, 403);
+  const seen = (await ann('GET', `/tickets/${id}`)).json().ticket;
+  assert.deepEqual([seen.types, seen.from_units], [undefined, undefined]);
+});
