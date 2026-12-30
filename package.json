@@ -10,6 +10,7 @@
     "test": "node --test",
     "start": "node --env-file-if-exists=.env src/server.js",
     "demo": "node src/server.js --demo",
+    "update": "node scripts/update.js",
     "db": "node scripts/db.js up",
     "backup": "node scripts/db.js backup",
     "restore": "node scripts/db.js restore",
