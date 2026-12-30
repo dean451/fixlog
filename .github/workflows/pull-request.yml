@@ -1,6 +1,7 @@
 # Tests every pull request into main, then merges it if they pass. A draft is tested but never merged, so use one to hold
 # something back. GitHub doesn't let this merge a change to the files in this folder: those are merged by hand.
-# It can't stop anyone pushing straight to main. That takes a branch ruleset, which a free private repo can't enforce.
+# The "main" ruleset on GitHub requires the job named "test" and a pull request, so renaming that job blocks every merge.
+# Pull requests from forks are tested but never merged from here.
 name: Pull request
 on:
   pull_request:
