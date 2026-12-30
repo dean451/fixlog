@@ -7,7 +7,7 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 const SHARES = ['share_name', 'share_phone', 'share_email'];
 const byAddress = (a, b) => a.address.localeCompare(b.address, undefined, { numeric: true });
 
-export async function registerHomes(app, { pool, me, access, audit, log, looked }) {
+export async function registerHomes(app, { pool, me, access, audit, log }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (r, c, e) => r.code(c).send({ error: e });
@@ -28,11 +28,8 @@ export async function registerHomes(app, { pool, me, access, audit, log, looked 
 
   app.get('/units/:id/home', async (req, reply) => {
     const { u, lot, owners, mine } = await unitFor(req, reply); if (!lot) return;
-    if (!mine) await looked(req, u, lot.id, 'page'); // first, so nothing is shown that wasn't recorded
     const people = await q('SELECT id, name, relation, phone, email, share_name, share_phone, share_email FROM people WHERE lot_id=$1 ORDER BY name', [lot.id]);
-    const looks = mine ? await q('SELECT k.what, k.created_at, w.name, w.email FROM lookups k LEFT JOIN users w ON w.id=k.user_id WHERE k.lot_id=$1 ORDER BY k.id DESC LIMIT 200', [lot.id]) : null;
     return { unit: { id: lot.id, address: lot.address, share_pct: lot.weight / 1e6, good_standing: lot.good_standing, mailing: lot.mailing }, owners, is_owner: mine,
-      lookups: looks?.filter(k => !(lot.handover_at && new Date(k.created_at) < new Date(lot.handover_at))).map(k => ({ what: k.what, at: k.created_at, by: k.name || k.email })) ?? null,
       people: people.map(p => ({ ...p, can_edit: mine && !theirs(p, u, owners) })) };
   });
   app.patch('/units/:id/mailing', async (req, reply) => {

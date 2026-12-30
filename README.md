@@ -75,11 +75,10 @@ Fixlog exists to lower what owners pay. It has no fees for members, and nothing 
 - **Who gets paid** (Community): every company the community pays and every fee owners pay on top of dues. Owners see each line, and each change or removal stays listed.
 - **Selling a unit** (Requests): a free resale packet. The board answers the questions once, and later packets start from those answers. The questions follow Texas Property Code 82.157 for condominiums, so have an attorney check the first one.
 - **Download my data** (My unit) and **Download everything** (Manage > Community): one click, as spreadsheets, JSON and original files. An export holds only what that person can already see, and never how a unit voted.
-- **Who opened your details** (My unit): which board members opened a unit's page, packet or an export. The owner emails in the unit list are not covered.
 
 ## Running a meeting
 - **Voting rules** (Manage > Voting rules): quorum, proxy deadline, who can vote, and online voting off/trial/binding. Locked while a meeting is open.
-- **Units and owners** (Manage > Units): ownership shares, owner emails, and who is current on assessments.
+- **Units and owners** (Manage > Units): add or rename units, ownership shares, owner emails, and who is current on assessments.
 - **Voting** (Meetings > Voting): everything to vote on now, coming up, and decided.
 - **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered at the front desk.
 - **Front desk** (open the meeting > Front desk, board only): check people in, enter paper proxies and paper ballots, undo mistakes. Every entry records which board member made it. Keep the paper originals.

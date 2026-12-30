@@ -713,6 +713,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
   // Units: ownership shares, who owns what, and who is current on assessments. Board only, and every change is audited.
   const boardOnly = (req, reply, orgId = req.params.orgId) => access(req, reply, orgId, ['board']);
   const share = (p) => typeof p === 'number' && p > 0 && p <= 100 && Math.round(p * PCT) > 0 ? Math.round(p * PCT) : null;
+  const unitKey = (s) => s.trim().toLowerCase().replace(/^unit\s+/, ''); // 'Unit 101' and '101' are the same unit
   const meetingOpen = (orgId) => one("SELECT id FROM meetings WHERE org_id=$1 AND status='open'", [orgId]);
   app.get('/orgs/:orgId/units', async (req, reply) => {
     if (!(await boardOnly(req, reply))) return;
@@ -732,7 +733,14 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
       owners = Array.isArray(b.owners) && b.owners.length <= 20 ? [...new Set(b.owners.map(email))] : [null];
       if (owners.includes(null)) return bad(reply, 400, 'owners must be a list of email addresses');
     }
+    const name = b.address === undefined ? null : text(b.address, 100) && b.address.trim();
+    if (name === false) return bad(reply, 400, 'enter a name (100 characters at most)');
+    if (name && (await q('SELECT id, address FROM lots WHERE org_id=$1', [l.org_id])).some(x => x.id !== l.id && unitKey(x.address) === unitKey(name))) return bad(reply, 409, 'another unit already has that name');
     if (b.good_standing !== undefined && typeof b.good_standing !== 'boolean') return bad(reply, 400, 'good_standing must be true or false');
+    if (name && name !== l.address) {
+      await pool.query('UPDATE lots SET address=$1 WHERE id=$2', [name, l.id]);
+      await audit('unit_renamed', { lot: l.id, title: `${l.address} to ${name}`, by: u.id });
+    }
     if (b.good_standing !== undefined && b.good_standing !== l.good_standing) {
       await pool.query('UPDATE lots SET good_standing=$1 WHERE id=$2', [b.good_standing, l.id]);
       await audit('unit_standing', { lot: l.id, good_standing: b.good_standing, by: u.id });
@@ -750,6 +758,24 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     }
     return { ok: true };
   });
+  // Adds units by name, for a community where every unit has an equal say. All shares are worked out again so they stay equal.
+  // Where shares differ nobody can guess the new ones, so those communities list them (PUT, below).
+  app.post('/orgs/:orgId/units', async (req, reply) => {
+    const u = await boardOnly(req, reply); if (!u) return;
+    const orgId = req.params.orgId, list = req.body?.units;
+    if (await meetingOpen(orgId)) return bad(reply, 409, 'units cannot be added while a meeting is open');
+    if (!Array.isArray(list) || !list.length || !list.every(x => text(x, 100))) return bad(reply, 400, 'list the units, each up to 100 characters');
+    const lots = await q('SELECT * FROM lots WHERE org_id=$1', [orgId]), count = lots.length + list.length;
+    if (count > 5000) return bad(reply, 400, 'a community can have 5000 units at most');
+    if (lots.some(l => l.weight !== lots[0].weight)) return bad(reply, 409, 'units here have different shares, so add new ones under "Set ownership shares"');
+    const known = new Set(lots.map(l => unitKey(l.address)));
+    for (const x of list) { if (known.has(unitKey(x))) return bad(reply, 409, `${x.trim()} is listed twice or already here`); known.add(unitKey(x)); }
+    const weight = Math.round(100 * PCT / count);
+    for (const x of list) await pool.query('INSERT INTO lots (id,org_id,address,weight) VALUES ($1,$2,$3,$4)', [randomUUID(), orgId, x.trim(), weight]);
+    await pool.query('UPDATE lots SET weight=$1 WHERE org_id=$2', [weight, orgId]);
+    await audit('units_added', { org: orgId, title: `${list.length} unit${list.length > 1 ? 's' : ''}`, units: list.map(x => x.trim()), by: u.id });
+    return reply.code(201).send({ added: list.length });
+  });
   // Sets ownership shares in bulk, as listed in the declaration. Adds units that don't exist yet and never removes any.
   // All or nothing, and the shares of ALL units must come to 100%, so a typo or a missed line can't skew a vote.
   app.put('/orgs/:orgId/units', async (req, reply) => {
@@ -758,16 +784,15 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     if (!(await one('SELECT id FROM orgs WHERE id=$1', [orgId]))) return bad(reply, 404, 'org not found');
     if (await meetingOpen(orgId)) return bad(reply, 409, 'shares cannot change while a meeting is open');
     if (!Array.isArray(list) || !list.length || list.length > 5000) return bad(reply, 400, 'units must be a list');
-    const key = s => s.trim().toLowerCase().replace(/^unit\s+/, '');
     const wrong = list.findIndex(x => !text(x?.address, 100) || !share(x.share_pct));
     if (wrong >= 0) return bad(reply, 400, `line ${wrong + 1} needs a unit and a share between 0 and 100`);
-    const next = new Map(list.map(x => [key(x.address), x]));
+    const next = new Map(list.map(x => [unitKey(x.address), x]));
     if (next.size !== list.length) return bad(reply, 400, 'the same unit is listed twice');
-    const lots = await q('SELECT * FROM lots WHERE org_id=$1', [orgId]), known = new Set(lots.map(l => key(l.address)));
-    const total = list.reduce((s, x) => s + share(x.share_pct), 0) + lots.filter(l => !next.has(key(l.address))).reduce((s, l) => s + l.weight, 0);
+    const lots = await q('SELECT * FROM lots WHERE org_id=$1', [orgId]), known = new Set(lots.map(l => unitKey(l.address)));
+    const total = list.reduce((s, x) => s + share(x.share_pct), 0) + lots.filter(l => !next.has(unitKey(l.address))).reduce((s, l) => s + l.weight, 0);
     if (Math.abs(total - 100 * PCT) > 0.05 * PCT) return bad(reply, 400, `shares for all units come to ${(total / PCT).toFixed(4)}%, not 100%`);
-    for (const l of lots) if (next.has(key(l.address))) await pool.query('UPDATE lots SET weight=$1 WHERE id=$2', [share(next.get(key(l.address)).share_pct), l.id]);
-    const added = list.filter(x => !known.has(key(x.address)));
+    for (const l of lots) if (next.has(unitKey(l.address))) await pool.query('UPDATE lots SET weight=$1 WHERE id=$2', [share(next.get(unitKey(l.address)).share_pct), l.id]);
+    const added = list.filter(x => !known.has(unitKey(x.address)));
     for (const x of added) await pool.query('INSERT INTO lots (id,org_id,address,weight) VALUES ($1,$2,$3,$4)', [randomUUID(), orgId, x.address.trim(), share(x.share_pct)]);
     await audit('unit_shares', { org: orgId, units: list.map(x => [x.address.trim(), x.share_pct]), by: u.id });
     return { updated: list.length - added.length, added: added.length };
