@@ -32,6 +32,7 @@ import { registerCommunity } from './community.js';
 import { registerHomes } from './homes.js';
 import { registerOpen } from './open.js';
 import { registerMail } from './mail.js';
+import { registerIntake } from './intake.js';
 
 // Fingerprint of the server's code on disk.
 function codeVersion(dir) {
@@ -341,11 +342,11 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 
   app.patch('/tickets/:id', {
-    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 } } } },
+    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 }, urgent: { type: 'boolean' } } } },
   }, async (req, reply) => {
     const { u, t } = await ticketFor(req, reply); if (!t) return;
     if (u.role !== 'board') return reply.code(403).send({ error: 'board only' });
-    const { status, owner } = req.body;
+    const { status, owner, urgent } = req.body;
     if (t.kind === 'violation') return reply.code(409).send({ error: 'a violation is closed from its own page' });
     if (status && status !== t.status) {
       await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, req.params.id]);
@@ -357,6 +358,10 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     if (owner !== undefined && owner !== t.owner) {
       await pool.query('UPDATE tickets SET owner=$1 WHERE id=$2', [owner, req.params.id]);
       await log(req.params.id, 'owner_assigned', owner);
+    }
+    if (urgent !== undefined && urgent !== t.urgent) {
+      await pool.query('UPDATE tickets SET urgent=$1 WHERE id=$2', [urgent, t.id]);
+      await log(t.id, 'urgent_changed', urgent ? 'yes' : 'no');
     }
     return (await pool.query('SELECT * FROM tickets WHERE id=$1', [req.params.id])).rows[0];
   });
@@ -421,6 +426,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
 
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
+  await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;

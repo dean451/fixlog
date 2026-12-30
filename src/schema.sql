@@ -126,3 +126,7 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS fix_days integer NOT NULL DEFAULT 14; 
 CREATE TABLE IF NOT EXISTS mail_queue (id serial PRIMARY KEY, email text NOT NULL, org_id text NOT NULL, ticket_id text NOT NULL, audience text NOT NULL, line text NOT NULL, created_at timestamptz NOT NULL, tries integer NOT NULL DEFAULT 0, next_at timestamptz NOT NULL);
 -- People who turned email alerts off.
 CREATE TABLE IF NOT EXISTS mail_off (email text PRIMARY KEY);
+-- Phone answering services that may file requests (see intake.js). key_hash: a fingerprint, since the key itself is shown once and not kept.
+CREATE TABLE IF NOT EXISTS intake_keys (id text PRIMARY KEY, org_id text NOT NULL, name text NOT NULL, key_hash text NOT NULL, created_at timestamptz NOT NULL, last_used_at timestamptz, removed boolean NOT NULL DEFAULT false);
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS intake_key text; -- which service took the call
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS urgent boolean NOT NULL DEFAULT false;

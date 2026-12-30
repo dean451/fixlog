@@ -63,6 +63,9 @@ Any mail service that offers SMTP works. For Gmail, make an app password at http
 
 Violations, meetings and announcements are never emailed: an alert is not legal notice. The demo never emails anyone.
 
+## Phone calls
+An AI phone agent or answering service can take calls and file them as requests. Add one under Manage > Community > Phone answering, then follow [docs/phone-agent.md](docs/phone-agent.md). Urgent requests go to the top, are overdue without a reply in an hour, and are marked URGENT in the board's email.
+
 ## Communities
 One server holds any number of communities, fully separate from each other. Board members switch between **Resident** and **Board** at the top. In resident view the server gives them only what an ordinary owner gets.
 Roles are per community, and nothing is specific to one association: voting rules, proxy length, request types, reply and finish times, contacts and units are all settings (Manage tab).

@@ -174,6 +174,9 @@ const label=s=>STEPS.find(x=>x[0]===s)?.[1]??s;
 const noReply=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
 const unfinished=t=>t.kind==='request'&&t.status!=='done'&&!!t.fix_by&&new Date().toLocaleDateString('en-CA')>t.fix_by.slice(0,10);
 const late=t=>noReply(t)||unfinished(t);
+const urgent=t=>t.urgent&&t.status!=='done'; // urgent ones come first, then overdue ones
+const first=(a,b)=>urgent(b)-urgent(a)||late(b)-late(a);
+const urgentTag=t=>urgent(t)?'<span class="tag bad">Urgent</span>':'';
 // The same totals for every owner and the board. Nothing here says who reported what.
 const progressCard=p=>`<h2>How requests are going</h2><div class="card">${p.open?`<div class="row"><b>${many(p.open,'open request')}</b>${p.overdue?`<span class="tag bad">${p.overdue} overdue</span>`:'<span class="tag ok">None overdue</span>'}</div>
    <p class="soft">The oldest has been open for ${p.oldest_days<1?'less than a day':many(p.oldest_days,'day')}.${p.moved?` ${p.moved} had ${p.moved>1?'their finish dates':'its finish date'} moved.`:''}</p>
@@ -183,7 +186,7 @@ const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'sh
 const place=t=>t.lot_address?esc(unitName(t.lot_address)):'Common area';
 const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
   return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
-const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
+const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${urgentTag(t)}${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
   <p class="soft">${t.category===RULE_REPORT?'':`${place(t)}, `}${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
 const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
 function quorumView(q){
@@ -359,7 +362,7 @@ const auditText=e=>{const u=e.unit??'A unit';return {
   checkin:`${u} checked in${e.via==='proxy'?' by proxy':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: check-in undone`,
   proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
   unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
-  community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',announcement_posted:`Announced: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
+  community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',phone_added:`Phone service added: ${e.title}`,phone_removed:`Phone service removed: ${e.title}`,announcement_posted:`Announced: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
   document_added:`Document added: ${e.title}`,document_removed:`Document removed: ${e.title}`,event_added:`Event added: ${e.title}`,event_removed:`Event removed: ${e.title}`,mailing_changed:`${u}: mailing address changed`,rule_added:`Rule added: ${e.title}`,rule_changed:`Rule changed: ${e.title}`,rule_removed:`Rule removed: ${e.title}`,info_added:`Information added: ${e.title}`,info_changed:`Information changed: ${e.title}`,info_removed:`Information removed: ${e.title}`,
   violation_opened:`${u}: violation opened, ${e.title}`,violation_closed:`${u}: violation ${e.outcome==='fixed'?'fixed':'withdrawn'}, ${e.title}`,violation_date_changed:`${u}: new date for ${e.title}`}[e.type]??e.type.replaceAll('_',' ')};
 const auditRows=l=>l.map(e=>`<tr><td>${esc(auditText(e))}<br><span class="soft">${[e.meeting,e.by&&`by ${e.by}`].filter(Boolean).map(esc).join(', ')}</span></td><td class="soft">${e.at?when(e.at):''}</td></tr>`).join('');
@@ -370,7 +373,7 @@ const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short
 const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
 // Messages, photos and status changes in one time-ordered conversation.
 function thread(v){
-  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',reopened:'Reopened'};
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',urgent_changed:'Urgent',reopened:'Reopened'};
   const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.type==='finish_date_moved'?e.detail.replace(/^(\S+) -> (\S+): /,(_,a,b)=>`${dated(a)} to ${dated(b)}. `):e.detail;
   const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${x.author_role==='board'?', board':''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
   const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
@@ -416,20 +419,22 @@ async function requestForm(ask){
    <div><button class="main">${ask?'Send question':'Send request'}</button></div></form>`}
 const requestButtons=()=>board()?'<a class="btn main" href="#/new">Log a request</a>':`<div class="row">${ASK}${REPORT}</div>`;
 async function requestList(done){
-  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`),list=tickets.filter(t=>(t.status==='done')===done).sort((a,b)=>late(b)-late(a));
+  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`),list=tickets.filter(t=>(t.status==='done')===done).sort(first);
   return `${section('requests',done?'done':'requests',requestButtons())}
    ${list.map(t=>ticketCard(t,board())).join('')||`<p>${done?'Nothing finished yet.':'No open requests.'}</p>`}`}
 
 /* ---------- pages: each returns HTML, and may return a function to run after it is on screen ---------- */
+let newKey=null; // a phone service's key, from making it until it has been on screen
 const pages={
  async home(){
   const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
   const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]}),get('progress',null)]);
-  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
+  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>first(a,b)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
   const forMe=open.reduce((n,v)=>n+toCheckIn(mine(v)).length+votesLeft(mine(v)),0)+violations.filter(x=>x.mine&&x.status!=='done').length;
   const todo=[
+   ...active.filter(t=>board()&&urgent(t)).map(t=>[`#/request/${t.id}`,`Urgent: ${t.title}`,t.lot_address?unitName(t.lot_address):'']),
    board()&&forMe&&[null,`${many(forMe,'thing')} for you as a resident`,'Switch view'],
    ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`Check in to ${v.meeting.title}`,'Open now'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
    board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
@@ -584,7 +589,8 @@ const pages={
     ${lines.length?`<table><tbody>${lines.map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">No contact details yet.</p>'}${c.about?`<p class="pre">${esc(c.about)}</p>`:''}</div>
    <div class="card"><h2>Board and staff</h2>${people.length?`<table><tbody>${people.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.role?`<br><span class="soft">${esc(p.role)}</span>`:''}</td><td>${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">Nobody listed yet.</p>'}</div></div>`},
  async settings(){
-  const v=await api('GET',`/orgs/${ORG}/community`);if(!v.board)throw new Error('board only');
+  const [v,{services}]=await Promise.all([api('GET',`/orgs/${ORG}/community`),api('GET',`/orgs/${ORG}/phone`)]);if(!v.board)throw new Error('board only');
+  const fresh=newKey;newKey=null; // shown once
   const c=v.info,t=(k,n,x='')=>`<label class="f">${n}<input name="${k}" value="${esc(c[k])}" ${x}></label>`;
   setTimeout(()=>{if(el('people')&&!el('people').children.length)v.people.forEach(addPerson)});
   return `${section('manage','settings')}<form class="card" data-submit="settings"><h2>About your community</h2>${t('name','Name','required maxlength="200"')}
@@ -595,7 +601,11 @@ const pages={
      <label class="f">Days to finish a new request before it is overdue<input name="days" type="number" min="1" max="365" required value="${c.fix_days}" style="max-width:8em"></label>
      <label class="f">Types of problem, one per line<textarea name="cats" rows="6">${c.categories.map(esc).join('\n')}</textarea></label></fieldset><div><button class="main">Save details</button></div></form>
    <form class="card" data-submit="boardList"><h2>Who runs this community in Fixlog</h2><p class="soft">These people can see every request, change settings and run meetings. They sign in with the email listed here.</p>
-    <label class="f">Emails, one per line<textarea name="emails" rows="4" required>${v.board.map(esc).join('\n')}</textarea></label><div><button class="main">Save board</button></div></form>${dataCard(true)}`},
+    <label class="f">Emails, one per line<textarea name="emails" rows="4" required>${v.board.map(esc).join('\n')}</textarea></label><div><button class="main">Save board</button></div></form>
+   <section class="card"><h2>Phone answering</h2><p class="soft">A phone service, such as an AI agent, can answer calls and file what it hears as requests for the board. Each service gets its own key, which can only file requests.</p>
+    ${fresh?`<label class="f">Key for ${esc(fresh.name)}<input readonly value="${esc(fresh.key)}" onfocus="this.select()"></label><p class="soft"><b>Copy it now.</b> It is not shown again. Paste it into the phone service and nowhere else.</p>`:''}
+    ${services.length?`<div>${services.map(x=>`<div class="line"><div><b>${esc(x.name)}</b><br><span class="soft">${x.last_used_at?`Last request ${when(x.last_used_at)}`:'No requests yet'}</span></div><button class="quiet" data-do="dropPhone" data-id="${x.id}" data-name="${esc(x.name)}">Remove</button></div>`).join('')}</div>`:''}
+    <form data-submit="addPhone"><label class="f">Name of the service<input name="name" required maxlength="60" placeholder="Retell trial"></label><div><button>Add a service</button></div></form></section>${dataCard(true)}`},
  async alerts(){
   const a=await api('GET','/alerts');
   return `<h1>Email alerts</h1><div class="card read">${a.available?`<label class="opt"><input type="checkbox" data-change="alerts" ${a.on?'checked':''}><span>Email me about requests, at ${esc(a.email)}</span></label>
@@ -617,12 +627,12 @@ const pages={
     <p class="soft">Opened by the board on ${when(t.created_at)}. ${board()?"The unit's owners see this page, except for board-only notes.":'If you fixed it or think this is a mistake, say so below and add a photo.'}</p>
     ${board()?`${t.report_id?`<p><a href="#/request/${t.report_id}">See the report that led to this</a> <span class="soft">(board only)</span></p>`:''}${t.status==='done'?'':`<div class="row"><button class="main" data-do="closeViolation" data-id="${t.id}" data-outcome="fixed">Mark as fixed</button><button data-do="moveFixBy" data-id="${t.id}" data-now="${fixDay(t)}">Change the date</button><button class="quiet" data-do="closeViolation" data-id="${t.id}" data-outcome="withdrawn">Withdraw it</button></div>`}`:''}`
    :null;
-  return `<div>${breach?'<a href="#/violations">Back to violations</a>':'<a href="#/requests">Back to requests</a>'}</div><div class="row between"><h1>${esc(t.title)}</h1>${late(t)?'<span class="tag bad">Overdue</span>':''}</div>
+  return `<div>${breach?'<a href="#/violations">Back to violations</a>':'<a href="#/requests">Back to requests</a>'}</div><div class="row between"><h1>${esc(t.title)}</h1><span class="row">${urgentTag(t)}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
    ${left.length?`<div class="card" role="alert"><h2>${left.length} file${left.length>1?'s have':' has'} not arrived</h2><ul class="log">${left.map(x=>`<li>${esc(x.file.name)} <span class="soft">${esc(x.why)}</span></li>`).join('')}</ul>
      <p class="soft">Keep this page open until they are sent.</p><div class="row"><button class="main" data-do="resend" data-id="${esc(id)}">Try again</button><button data-do="dropFiles" data-id="${esc(id)}">Remove them</button></div></div>`:''}
    <div class="card">${facts??`<div id="track">${track(t)}</div><p>${t.category===RULE_REPORT?`About ${esc(t.about_address??'an unnamed unit')}${t.rule_title?`: ${esc(t.rule_title)}`:''}`:`${place(t)}, ${esc(t.category)}`}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
-    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.</p>
-    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
+    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.${t.intake_key?' Taken by phone. Nobody checked who the caller was.':''}</p>
+    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.status==='done'?'':`<label class="check"><input type="checkbox" data-change="setUrgent" data-id="${t.id}" ${t.urgent?'checked':''}> Urgent</label>`}${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
    ${breach?'':t.status!=='done'?(board()?`<details class="card"><summary>Move the finish date</summary><form data-submit="moveFinish" data-id="${t.id}"><p class="soft">The person who reported it sees the old date, the new one and your reason.</p>
      <label class="f">New date<input name="date" type="date" required value="${t.fix_by.slice(0,10)}" style="max-width:12em"></label><label class="f">Why is it moving?<input name="reason" required maxlength="500" placeholder="The part is on order"></label><div><button class="main">Save date</button></div></form></details>`:'')
     :t.done_at&&Date.now()-new Date(t.done_at)>30*864e5?'':`<details class="card"><summary>Not fixed? Reopen it</summary><form data-submit="reopen" data-id="${t.id}"><label class="f">What is still wrong?<textarea name="reason" rows="3" required maxlength="5000"></textarea></label><div><button class="main">Reopen request</button></div><p class="soft">It goes back to the board and keeps its finish date.</p></form></details>`}
@@ -819,6 +829,7 @@ const actions={
  dropResale:async b=>{if(!await ask({title:'Cancel this request?',body:'You can ask again any time.',ok:'Cancel request'}))return;await api('POST',`/resales/${b.dataset.id}/cancel`);location.hash='#/resales';toast('Request cancelled.')},
  removePerson:b=>b.closest('.person').remove(),
  switchTo:async b=>{localStorage.setItem('community',b.dataset.id);location.hash='#/home';await boot()},
+ dropPhone:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Its key stops working right away, so its calls no longer reach Fixlog. Requests it already filed stay.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/phone/${b.dataset.id}`);await render();toast('Removed.')},
  remove:async b=>{if(!await ask({title:`Remove "${b.dataset.name}"?`,body:'Nobody will see it any more. The audit log keeps a record that it was here.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/${b.dataset.what}/${b.dataset.id}`);await render();toast('Removed.')},
  openFromDesk:async()=>{await api('POST',`/meetings/${route()[1]}/open`);await render()},
  deskUndo:async b=>{if(!await ask({title:b.dataset.ask,body:'This is recorded in the audit log.',ok:'Yes'}))return;await api('POST',`/meetings/${b.dataset.id}/desk/${b.dataset.what}`,{lot_id:b.dataset.key});await render();toast('Done.')},
@@ -862,6 +873,7 @@ const submits={
   await render();if(failed.length)toast(`Not added: ${failed.join(', ')}`,true);else toast(`${many(files.length,'document')} added.`)},
  settings:async f=>{await api('PATCH',`/orgs/${ORG}/community`,{...Object.fromEntries(['name','phone','emergency','email','website','address','about'].map(k=>[k,f[k].value])),reply_hours:Number(f.hours.value),fix_days:Number(f.days.value),categories:f.cats.value.split('\n').map(x=>x.trim()).filter(Boolean),
    people:[...document.querySelectorAll('.person')].map(p=>Object.fromEntries([...p.querySelectorAll('input')].map(i=>[i.dataset.k,i.value])))});await boot();toast('Details saved.')},
+ addPhone:async f=>{const name=f.name.value.trim(),r=await api('POST',`/orgs/${ORG}/phone`,{name});newKey={name,key:r.key};await render();toast('Copy the key now.')},
  boardList:async f=>{const emails=f.emails.value.split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!emails.includes(me.user.email)&&!await ask({title:'Take yourself off the board?',body:'You will lose access to every board page as soon as you save.',ok:'Take me off'}))return;
   await api('PUT',`/orgs/${ORG}/board`,{emails});if(!emails.includes(me.user.email))location.hash='#/home';await boot();toast('Board saved.')},
@@ -914,6 +926,7 @@ const changes={
  scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
  alerts:async c=>{try{await api('PUT','/alerts',{on:c.checked});toast(c.checked?'Email alerts are on.':'Email alerts are off.')}catch(e){c.checked=!c.checked;throw e}},
  standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
+ setUrgent:async c=>{try{await api('PATCH','/tickets/'+c.dataset.id,{urgent:c.checked});toast('Saved.')}finally{await render()}},
  setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
 // A form field named "title" or "files" shadows form.title, so handlers get the named fields plus the form's dataset.
 const fields=f=>Object.assign(Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x])),{dataset:f.dataset});
