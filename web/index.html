@@ -342,7 +342,7 @@ const standing=i=>i.candidates.filter(c=>c.status==='standing');
 const votesFor=(v,i)=>v.meeting.status==='open'&&!v.is_board&&!(i.kind==='election'&&(i.result||!standing(i).length))&&v.quorum.met&&v.online_voting!=='off'?v.lots.filter(l=>mayVote(l)&&!i.voted_lots.includes(l.id)):[];
 const votesLeft=v=>v.items.reduce((n,i)=>n+votesFor(v,i).length,0);
 const REMOTE='<label class="check"><input type="checkbox" name="remote"> Joining by phone or video</label>';
-const HOW_IN="Sign in at the front table. On the phone or video? Tell the board, and they'll sign you in from the call.";
+const HOW_IN="Sign in at the front table. On the phone or video? Tell the board, and they'll sign you in from the call. Then vote right here, or on the board's device if you didn't bring yours.";
 const trialTag=v=>v.online_voting==='trial'&&(live(v)||v.items.some(i=>i.online_votes))?'<span class="tag">Online votes are a trial, not binding</span>':'';
 /* elections: a ballot is a set of buttons pressed in order */
 const isEl=i=>i.kind==='election';
@@ -406,7 +406,7 @@ function itemCard(v,i){
 // Why there is nothing to press, when there isn't.
 function voteNote(v){if(v.is_board)return '';
   if(v.meeting.status!=='open'||!v.items.length)return '';
-  if(v.online_voting==='off')return 'Online voting is turned off. Hand your ballot to the front table.';
+  if(v.online_voting==='off')return "Online voting is turned off. Vote on the board's device at the front table.";
   if(!v.quorum.met)return 'Voting opens once quorum is met.';
   if(!v.lots.length)return 'No units are linked to your account, so you have no vote here.';
   if(votesLeft(v))return '';
@@ -414,7 +414,7 @@ function voteNote(v){if(v.is_board)return '';
   return v.lots.some(mayVote)?'You have voted on everything.':'You have no votes to cast here.'}
 function givenRow(v,l){
   const m=v.meeting,sign=`#/sign/${m.id}~${encodeURIComponent(l.id)}`,can=live(v)&&!v.proxy_closed;
-  return `<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View or print</a>${can?`<a href="${sign}">Replace</a>`:''}${live(v)?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(unitName(l.address))}">Cancel</button>`:''}</span></div>`}
+  return `<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View</a>${can?`<a href="${sign}">Replace</a>`:''}${live(v)?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(unitName(l.address))}">Cancel</button>`:''}</span></div>`}
 const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.length,'proxy','proxies')} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(unitName(p.address))}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}${p.source==='paper'?', on paper':''}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`;
 const signLink=(v,l,t)=>`<a class="btn" href="#/sign/${v.meeting.id}~${encodeURIComponent(l.id)}">${t}</a>`;
 const auditText=e=>{const u=e.unit??'A unit';return {
@@ -454,8 +454,8 @@ setInterval(async()=>{const [p,id]=route();if(!me||p!=='request'||document.hidde
 
 let deskFind='';
 const seatHow=s=>[s.method==='proxy'?'By proxy':s.method==='simulated'?'Test tool':'Owner',s.remote&&'phone or video'].filter(Boolean).join(', ');
-// The same sheet on paper: for the minutes afterwards, or blank for signing by hand if the wifi is down.
-const deskSheet=v=>`<table><thead><tr><th>Unit</th><th>Owner</th><th>Who signed in</th><th>How</th><th>Signature</th></tr></thead><tbody>${v.units.map(x=>`<tr><td>${esc(unitName(x.address))}</td><td>${x.names.map(esc).join(', ')}</td><td>${esc(x.seat?.attendee)}</td><td>${x.seat?seatHow(x.seat):''}</td><td style="width:30%"></td></tr>`).join('')}</tbody></table>`;
+// The attendance record, for the minutes. Offered once the meeting is over.
+const deskSheet=v=>`<table><thead><tr><th>Unit</th><th>Owner</th><th>Who signed in</th><th>How</th></tr></thead><tbody>${v.units.map(x=>`<tr><td>${esc(unitName(x.address))}</td><td>${x.names.map(esc).join(', ')}</td><td>${esc(x.seat?.attendee)}</td><td>${x.seat?seatHow(x.seat):''}</td></tr>`).join('')}</tbody></table>`;
 // Units ticked for signing in together. A unit with a proxy on file is opened on its own, because someone has to say
 // whether the owner or the proxy is here.
 let ticked=new Set();
@@ -796,7 +796,7 @@ const pages={
   const list=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(live);
   const row=(v,l)=>l.via==='proxy'?`<div class="row between"><span>${esc(unitName(l.address))} <span class="soft">You hold this proxy, ${scopeText(l.proxy)}</span></span><a href="#/proxy/${l.proxy.id}">View</a></div>`
    :`<div class="row between"><span>${esc(unitName(l.address))}</span>${l.given?'':v.proxy_closed?'<span class="soft">No proxy signed</span>':signLink(v,l,'Sign a proxy')}</div>${l.given?givenRow(v,l):''}`;
-  return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, plus paper ones entered on the sign-in sheet.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
+  return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, and who holds them.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
    ${list.map(v=>`<div class="card"><div><h2>${esc(v.meeting.title)}</h2>${v.meeting.starts_at?`<p class="soft">${when(v.meeting.starts_at)}</p>`:''}</div>${v.is_board?'':v.lots.map(l=>row(v,l)).join('')||'<p class="soft">No units are linked to your account.</p>'}${v.proxy_closed?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>${v.proxies?onFile(v):''}`).join('')||'<p>No meetings are planned.</p>'}`},
  async meeting(id){
   const v=await api('GET','/meetings/'+id),m=v.meeting,q=v.quorum,open=m.status==='open',live=open||m.status==='scheduled',canProxy=live&&!v.proxy_closed;meetingSeen=meetingSig(v);
@@ -819,12 +819,12 @@ const pages={
  async desk(id){
   const v=await api('GET',`/meetings/${id}/desk`),m=v.meeting;
   setTimeout(()=>filterDesk());
-  return `<div class="noprint"><a href="#/meeting/${id}">Back to the meeting</a></div><div class="row between"><h1>Sign-in sheet</h1><button class="noprint" data-do="print">Print</button></div><p class="sheet">${esc(m.title)}${m.starts_at?`, ${when(m.starts_at)}`:''}</p>
-   ${m.status==='scheduled'?'<p>The meeting has not started. You can enter paper proxies now, and sign people in once it is open. Print this page for a paper sheet.</p><div class="noprint"><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
-   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft noprint">Online votes are set to trial. If ballots collected here are official, turn online voting off in Voting rules before the meeting opens, so the two are not mixed.</p>':''}
+  return `<div class="noprint"><a href="#/meeting/${id}">Back to the meeting</a></div><div class="row between"><h1>Sign-in sheet</h1>${['closed','adjourned'].includes(m.status)?'<button class="noprint" data-do="print">Save attendance as PDF</button>':''}</div><p class="sheet">${esc(m.title)}${m.starts_at?`, ${when(m.starts_at)}`:''}</p>
+   ${m.status==='scheduled'?'<p>The meeting has not started. You can sign people in once it is open.</p><div class="noprint"><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
+   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft noprint">Online votes are set to trial. They count as a practice run, not a binding vote. If your bylaws allow electronic votes, the board can make them binding in Voting rules before the meeting opens.</p>':''}
    <div class="card" id="deskq">${quorumView(v.quorum)}</div>
    <div class="desk noprint"><label class="f">Find a unit or owner<input id="find" type="search" autocomplete="off" value="${esc(deskFind)}" data-input="find"></label></div>
-   <div class="sheet" id="sheet">${deskSheet(v)}</div>${m.status==='open'?`<div class="card noprint" id="bulk"><p>Tick everyone who is here and sign them in together, or open a unit to enter a name, a proxy or a ballot.</p>${REMOTE.replace('Joining','These units are joining')}<div class="row"><button class="main" id="bulkgo" data-do="bulkIn" disabled>Sign in ticked units</button><button data-do="tickAll">Tick all shown</button><button id="bulknone" data-do="tickNone" hidden>Clear ticks</button></div></div>`:''}<div class="units noprint" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
+   <div class="sheet" id="sheet">${deskSheet(v)}</div>${m.status==='open'?`<div class="card noprint" id="bulk"><p>Tick everyone who is here and sign them in together, or open a unit to enter a name, or to let someone without a phone vote on this device.</p>${REMOTE.replace('Joining','These units are joining')}<div class="row"><button class="main" id="bulkgo" data-do="bulkIn" disabled>Sign in ticked units</button><button data-do="tickAll">Tick all shown</button><button id="bulknone" data-do="tickNone" hidden>Clear ticks</button></div></div>`:''}<div class="units noprint" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
  async deskunit(key){
   const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET',`/meetings/${mid}/desk`),x=v.units.find(y=>y.id===lot),m=v.meeting,p=x?.proxy,open=m.status==='open';
   if(!x)throw new Error('Unit not found.');
@@ -833,7 +833,7 @@ const pages={
   const carrier=[x.seat?.attendee,x.seat?.method==='proxy'&&p?.holder].filter(Boolean).map(n=>n.trim().toLowerCase());
   const also=v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&carrier.includes(y.proxy.holder.trim().toLowerCase()));
   const quorumOnly=x.seat?.method==='proxy'&&p?.scope==='quorum',left=v.items.filter(i=>!x.voted.includes(i.id)&&!i.counted&&!(isEl(i)&&!i.candidates.length));
-  const marks=(i,told)=>isEl(i)?`<fieldset><legend>${esc(i.title)}</legend>${told?`<label class="opt"><input type="checkbox" class="told" data-item="${i.id}" value="${esc(JSON.stringify(told))}"><span>${esc(choiceText(i,told))}</span></label><p class="soft">Set by the owner on the proxy.</p>`:`<p class="soft">${i.method==='ranked'?'Tap people in the order ranked on the paper.':`Tap up to ${i.seats}.`}</p>${ballotBox(i,i.id)}`}</fieldset>`:`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
+  const marks=(i,told)=>isEl(i)?`<fieldset><legend>${esc(i.title)}</legend>${told?`<label class="opt"><input type="checkbox" class="told" data-item="${i.id}" value="${esc(JSON.stringify(told))}"><span>${esc(choiceText(i,told))}</span></label><p class="soft">Set by the owner on the proxy.</p>`:`<p class="soft">${i.method==='ranked'?'Tap people in the order you want them.':`Tap up to ${i.seats}.`}</p>${ballotBox(i,i.id)}`}</fieldset>`:`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
   return `<div><a href="#/desk/${mid}">Back to the sign-in sheet</a></div><div class="row between"><h1>${esc(unitName(x.address))}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Signed in</span>':''}</div>
    <p>${x.owners.length?`Owner on file: ${x.owners.map(esc).join(', ')}`:'No owner on file. Check ownership against your records.'}</p>
    ${p?`<p>${esc(p.holder)} holds a ${p.source==='paper'?'paper ':''}proxy, ${scopeText(p)}. <a href="#/proxy/${p.id}">View</a></p>`:''}
@@ -843,11 +843,11 @@ const pages={
      ${also.length&&open?`<p>${esc(x.seat.attendee||p?.holder)} also holds ${also.length>1?'proxies':'a proxy'} for ${also.map(y=>esc(unitName(y.address))).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-remote="${x.seat.remote?1:''}" data-name="${esc(x.seat.attendee||p?.holder)}">Sign in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
     :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Sign in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name="${esc(x.names.length===1?x.names[0]:'')}"><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
       <label class="f">Who is here?<input name="name" required maxlength="200" autocomplete="off" value="${esc(x.names.length===1?x.names[0]:'')}"></label>${x.names.length>1?`<div class="row">${x.names.map(n=>`<button type="button" data-do="fillName" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}${REMOTE}<div><button class="main">Sign in</button></div></form>`:''}
-   ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Paper ballot</h2>
+   ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Vote on this device</h2><p>For someone without a phone. Hand it to them, and they give it back when they have saved.</p>
       ${x.voted.length?`<p>${left.length?`Voted on ${x.voted.length} of ${v.items.length} items.`:'Nothing left to vote on.'}</p>`:''}
-      ${quorumOnly?'<p>This proxy counts toward quorum only, so there is no vote to enter.</p>':!v.quorum.met?'<p>Voting opens once quorum is met.</p>':left.map(i=>marks(i,x.seat.method==='proxy'?toldOf(p,i):null)).join('')+(left.length?'<p class="soft">Leave an item unmarked if it is blank on the ballot.</p><div><button class="main">Save ballot</button></div>':'')}
-      ${x.desk_votes?`<div><button type="button" data-do="deskUndo" ${hid} data-what="vote/undo" data-ask="Remove the ballot entered here?">Entered wrong? Remove ballot</button></div>`:''}</form>`:''}
-   ${done?'':`<details class="card"><summary>Enter a paper proxy</summary><form data-submit="deskProxy" ${hid}>
+      ${quorumOnly?'<p>This proxy counts toward quorum only, so there is no vote to cast.</p>':!v.quorum.met?'<p>Voting opens once quorum is met.</p>':left.map(i=>marks(i,x.seat.method==='proxy'?toldOf(p,i):null)).join('')+(left.length?'<p class="soft">You can skip any item.</p><div><button class="main">Cast my vote</button></div>':'')}
+      ${x.desk_votes?`<div><button type="button" data-do="deskUndo" ${hid} data-what="vote/undo" data-ask="Remove the votes cast on this device for this unit?">Something wrong? Remove these votes</button></div>`:''}</form>`:''}
+   ${done?'':`<details class="card"><summary>Someone brought a proxy on paper</summary><form data-submit="deskProxy" ${hid}>
       ${p?`<label class="opt"><input type="checkbox" name="replace" required><span>This one is newer than the proxy ${esc(p.holder)} holds, signed ${new Date(p.signed_at).toLocaleDateString([],{dateStyle:'medium'})}. Replace it.</span></label>`:''}
       ${v.proxy_closed?'<label class="opt"><input type="checkbox" name="received" required><span>We received this paper before the meeting started.</span></label>':''}
       <label class="f">Owner who signed it<input name="signature" required maxlength="200" autocomplete="off"></label><label class="f">Date on it<input name="signed" type="date" required></label>
@@ -876,7 +876,7 @@ const pages={
     <div><button class="main">Sign and file proxy</button></div><p class="soft">You can cancel or replace it from the meeting page. It expires after ${many(v.proxy_months,'month')}.</p></form>`},
  async proxy(id){
   const v=await api('GET','/proxies/'+id),p=v.proxy,d=x=>new Date(x).toLocaleString([],{dateStyle:'long',timeStyle:'short'});
-  return `<div class="row between noprint paperbar"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Print</button></div>
+  return `<div class="row between noprint paperbar"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Save as PDF</button></div>
    ${v.active?'':'<p class="tag bad">This proxy is no longer active. It was cancelled, replaced or has expired.</p>'}${v.intact?'':'<p class="tag bad">This record has been altered since it was signed.</p>'}
    <article class="card paper"><h1>Proxy</h1><p>${esc(p.association)}</p>
     <p>I, <b>${esc(p.owner)}</b>, an owner of <b>${esc(p.unit)}</b>, appoint <b>${esc(p.holder)}</b>${p.holder_email?` (${esc(p.holder_email)})`:''} as my proxy for the meeting <b>${esc(p.meeting)}</b>${p.meeting_starts?`, set for ${d(p.meeting_starts)}`:''}, and for any continuation if it is adjourned.</p>
@@ -884,7 +884,7 @@ const pages={
     ${p.scope!=='quorum'&&p.items.some(i=>i.choice)?`<table><tbody>${p.items.map(i=>`<tr><td>${esc(i.title)}</td><td>${!i.choice?'As they see fit':Array.isArray(i.choice)?i.choice.map((n,k)=>`${i.method==='ranked'?`${k+1}. `:''}${esc(n)}`).join('<br>'):`Vote ${i.choice}`}</td></tr>`).join('')}</tbody></table>`:''}
     <p>I may cancel this proxy at any time. It replaces any earlier proxy for this meeting and expires on ${new Date(p.expires_at).toLocaleDateString([],{dateStyle:'long'})}.</p>
     ${p.source==='paper'?`<p><b>Copy of a paper proxy</b> signed by ${esc(p.owner)}, dated ${new Date(p.signed_on+'T12:00').toLocaleDateString([],{dateStyle:'long'})}. Entered by ${esc(p.entered_by)} on ${d(p.entered_at)}. The signed paper is the original.</p>`
-     :`<p>Signed electronically by <b>${esc(p.owner)}</b> (${esc(p.owner_email)}) on ${d(p.signed_at)}.</p><div class="lines"><div>Owner's signature and date, if also signing on paper</div><div>Received by the Secretary, date and time</div></div>`}
+     :`<p>Signed electronically by <b>${esc(p.owner)}</b> (${esc(p.owner_email)}) on ${d(p.signed_at)}.</p>`}
     <p class="soft" style="overflow-wrap:anywhere">Record ${esc(p.id)}<br>Fingerprint ${esc(v.hash)}</p></article>`},
  async units(){
   const {units}=await api('GET',`/orgs/${ORG}/units`),total=units.reduce((s,u)=>s+u.share_pct,0);
@@ -1091,8 +1091,9 @@ const submits={
   // Straight back to the list for the next person in line, unless this one is carrying more proxies.
   if(!document.querySelector('[data-do=deskAlso]')){deskFind='';location.hash='#/desk/'+f.dataset.id}toast('Signed in.')},
  deskVote:async f=>{const votes={...Object.fromEntries([...document.querySelectorAll('form[data-submit=deskVote] input:checked')].map(x=>[x.dataset.item,x.className==='told'?JSON.parse(x.value):x.value])),...boxesIn('form[data-submit=deskVote]')};
-  if(!Object.keys(votes).length)throw new Error('Mark at least one item.');
-  await api('POST',`/meetings/${f.dataset.id}/desk/vote`,{lot_id:f.dataset.key,votes});deskFind='';location.hash='#/desk/'+f.dataset.id;toast('Ballot saved.')},
+  if(!Object.keys(votes).length)throw new Error('Choose on at least one item.');
+  if(!await ask({title:'Cast this vote?',body:'Check your choices first. They count as soon as you cast them.',ok:'Cast my vote'}))return;
+  await api('POST',`/meetings/${f.dataset.id}/desk/vote`,{lot_id:f.dataset.key,votes});deskFind='';location.hash='#/desk/'+f.dataset.id;toast('Vote cast. Please hand the device back.')},
  deskProxy:async f=>{const scope=document.querySelector('input[name=scope]:checked').value;
   await api('POST',`/meetings/${f.dataset.id}/desk/proxy`,{lot_id:f.dataset.key,signature:f.signature.value,signed_on:f.signed.value,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,replace:!!f.replace?.checked,received_in_time:!!f.received?.checked,
    instructions:scope==='full'?instructions():{}});await render();toast('Paper proxy saved.')},

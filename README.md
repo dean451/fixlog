@@ -122,8 +122,8 @@ Fixlog exists to lower what owners pay. It has no fees for members, and nothing 
 - **Units and owners** (Manage > Units): add or rename units, ownership shares, owner emails, and who is current on assessments.
 - **Calendar** (Meetings > Upcoming, and Community > Calendar): a month at a time, with the days of meetings filled in. The one under Community shows other events too. Tap a meeting to open it.
 - **Voting** (Meetings > Voting): everything to vote on now, coming up, and decided.
-- **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered on the sign-in sheet.
-- **Sign-in sheet** (open the meeting > Sign-in sheet, board only): works like the paper one at the door. The board signs in each unit as people arrive, and anyone joining by phone or video from the call. Tick several units to sign them in together. Owners can't sign themselves in. It counts units rather than heads, says who came by proxy, and prints for the minutes, or blank before the meeting. Paper proxies and paper ballots are entered here too, and mistakes undone. Every entry records which board member made it. Keep the paper originals.
+- **Proxies** (Meetings > Proxies): owners sign online.
+- **Sign-in sheet** (open the meeting > Sign-in sheet, board only): replaces the paper one at the door. The board signs in each unit as people arrive, and anyone joining by phone or video from the call. Tick several units to sign them in together. Owners can't sign themselves in. It counts units rather than heads, and says who came by proxy. Everyone votes on their own phone, and anyone without one votes on the board's device from here. Mistakes can be undone, and every entry records which board member made it. After the meeting the attendance record can be saved as a PDF. If an owner still brings a proxy on paper it can be entered here: whether the board may refuse one is a question for the bylaws, so keep the original.
 
 Run one server process per database: the audit log, check-ins and votes are queued in memory.
 
@@ -131,5 +131,5 @@ Run one server process per database: the audit log, check-ins and votes are queu
 An agenda item can be an election, counted one of two ways, chosen when the meeting is created:
 - **Most votes wins:** any number of seats, one vote per seat for each unit.
 - **Ranked choice:** one seat, instant runoff.
-Votes are weighed by ownership share. Owners nominate themselves or a neighbor (the board confirms neighbors agreed), and the ballot locks at the first vote. Results stay hidden, from the board too, until voting ends. Ties that affect the outcome are reported, never broken. Rankings work online, on proxies and for paper ballots typed in on the sign-in sheet. The counting is in src/election.js.
+Votes are weighed by ownership share. Owners nominate themselves or a neighbor (the board confirms neighbors agreed), and the ballot locks at the first vote. Results stay hidden, from the board too, until voting ends. Ties that affect the outcome are reported, never broken. Rankings work online, on proxies and on the board's device at the sign-in table. The counting is in src/election.js.
 Votes are hidden in the app but stored, so these are not secret ballots. Have an attorney confirm the method and the ballot rules fit your bylaws before a binding election.
