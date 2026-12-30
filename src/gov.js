@@ -33,7 +33,7 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 // undefined = not a valid date, null = none given
 const date = (s) => { if (s === undefined || s === null || s === '') return null; const d = new Date(s); return typeof s === 'string' && !isNaN(d) ? d.toISOString() : undefined; };
 
-export async function registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle }) {
+export async function registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies }) {
   const devMode = !googleClientId && process.env.NODE_ENV !== 'production';
   await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false,
     // Google's sign-in button needs to know which site it is on, and may open a popup that reports back here.
@@ -85,7 +85,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
       if (demo && added.length) await join(address);
       u = await one('SELECT * FROM users WHERE email=$1', [address]);
     }
-    reply.setCookie('sid', u.id, { signed: true, httpOnly: true, path: '/', sameSite: 'lax' });
+    reply.setCookie('sid', u.id, { signed: true, httpOnly: true, path: '/', sameSite: 'lax', secure: secureCookies });
     return u;
   }
   const ownedLots = (u) => q('SELECT l.* FROM lots l JOIN lot_owners o ON o.lot_id=l.id WHERE o.email=$1 ORDER BY l.address', [u.email]);

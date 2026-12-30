@@ -35,7 +35,7 @@ With OrbStack or Docker Desktop open:
     npm run test:pg     # runs the tests on real Postgres, in a database of their own
 
 Uploaded files live in uploads/. Backups hold personal details and stay on this computer unless you copy them, so keep a copy somewhere safe, along with .env.
-A server with permanent data only answers on this computer, until NODE_ENV=production (which needs https in front) or HOST says otherwise. Never put the test sign-in behind a tunnel: it lets anyone be anyone.
+A server with permanent data only answers on this computer, until NODE_ENV=production (which needs https in front: browsers won't keep the sign-in without it) or HOST says otherwise. Never put the test sign-in behind a tunnel: it lets anyone be anyone.
 
 ## Sign-in
 Google sign-in: at https://console.cloud.google.com/auth/clients create a client of type Web application, and add both http://localhost and http://localhost:3000 as authorized JavaScript origins. Then:
