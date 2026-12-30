@@ -13,7 +13,8 @@ const WHY = { insufficient_funds: 'There was not enough money in the account', a
 export function paySettings(env) {
   const key = env.STRIPE_SECRET_KEY; if (!key) return null;
   if (!/^(sk|rk)_test_/.test(key)) throw new Error('STRIPE_SECRET_KEY must be a test key, starting with sk_test_ or rk_test_. Fixlog is not ready to move real money.');
-  return { stripe: new Stripe(key, { timeout: 20000, maxNetworkRetries: 2 }), site: (env.SITE_URL ?? `http://localhost:${env.PORT ?? 3001}`).replace(/\/$/, '') };
+  // The demo runs on this computer, so owners come back here even if SITE_URL names the real site.
+  return { stripe: new Stripe(key, { timeout: 20000, maxNetworkRetries: 2 }), site: `http://localhost:${env.PORT ?? 3001}` };
 }
 
 export async function registerPay(app, { pool, me, access, audit, pay, demo }) {

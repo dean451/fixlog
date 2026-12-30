@@ -4,9 +4,7 @@
 
 ## Try it
 1. Make a free account at https://dashboard.stripe.com and stay in test mode (Stripe may call it a sandbox). Under Settings > Payment methods, turn on ACH Direct Debit.
-2. Copy the secret key that starts with `sk_test_` into `.env` by hand. Never commit it:
-
-       STRIPE_SECRET_KEY=sk_test_...
+2. Run `npm run stripe` and paste the secret key that starts with `sk_test_`. It is saved in `.env`, and checked with Stripe.
 
 3. Run `npm run demo` and open http://localhost:3001. Choose Try as owner, then My unit > Dues > Connect a bank account.
 4. On Stripe's page pick its test bank, or type routing number `110000000` with one of the account numbers below. Stripe's page may ask you to confirm the account; it says how in test mode.
