@@ -85,7 +85,7 @@ test('email stops for people who turn it off, leave, or never signed in', async 
   await file();
   assert.deepEqual(await post(), ['board@x.com: New request: Fence is down', 'carl@x.com: New request: Fence is down']);
 
-  assert.deepEqual(await board('GET', '/alerts'), { code: 200, available: true, on: true, email: 'board@x.com' });
+  assert.deepEqual(await board('GET', '/alerts'), { code: 200, available: true, on: true, news: true, email: 'board@x.com' });
   assert.equal((await board('PUT', '/alerts', { on: 'no' })).code, 400);
   for (let i = 0; i < 2; i++) assert.equal((await board('PUT', '/alerts', { on: false })).on, false);
   await file();
@@ -124,4 +124,53 @@ test('half-finished email settings are refused with a reason', () => {
   assert.throws(() => mailSettings({ ...ok, SITE_URL: '' }), /SITE_URL/);
   assert.throws(() => mailSettings({ ...ok, SMTP_URL: 'smtp.x.com' }), /full addresses/);
   assert.throws(() => mailSettings({ ...ok, SMTP_URL: 'https://smtp.x.com' }), /smtps/);
+});
+
+test('an announcement can be emailed to everyone, and nobody has to ask to be on the list', async () => {
+  const { app, pool, sent, state, as, board, ann, post } = await setup();
+  const [unit] = (await board('GET', `${O}/units`)).units;
+  await pool.query("INSERT INTO lot_owners (lot_id,email) VALUES ($1,'new@x.com')", [unit.id]);
+  await as('stranger@x.com');
+  await pool.query("DELETE FROM lot_owners WHERE email='stranger@x.com'"); // signed in, but not part of this community
+  let list = await board('GET', `${O}/mailing-list`);
+  assert.ok(list.available && list.to.includes('ann@x.com') && list.to.includes('board@x.com'));
+  assert.ok(list.waiting.includes('new@x.com') && !JSON.stringify(list).includes('stranger'));
+  assert.equal((await ann('GET', `${O}/mailing-list`)).code, 403);
+  assert.equal((await ann('POST', `${O}/announcements`, { title: 'x', body: 'y', email: true })).code, 403);
+
+  await board('POST', `${O}/announcements`, { title: 'Quiet', body: 'Not emailed' });
+  assert.deepEqual(await post(), []);
+  await as('new@x.com'); // signing in is all it takes
+  const r = await board('POST', `${O}/announcements`, { title: 'Water off\r\nBcc: evil@x.com', body: 'From 9 to 12.', email: true });
+  list = await board('GET', `${O}/mailing-list`);
+  assert.equal(r.emailed, list.to.length);
+  const got = await post();
+  assert.equal(got.length, list.to.length);
+  assert.ok(got.includes('new@x.com: Demo HOA: Water off Bcc: evil@x.com'));
+  assert.ok(sent.every(m => typeof m.to === 'string' && m.text.includes('From 9 to 12.') && !list.to.some(e => e !== m.to && m.text.includes(e))));
+  assert.deepEqual(await post(), []);
+  assert.equal((await board('GET', `${O}/announcements`)).announcements[0].emailed_to, r.emailed);
+  assert.equal('emailed_to' in (await ann('GET', `${O}/announcements`)).announcements[0], false);
+
+  // Turning announcements off leaves request alerts on. One taken down before it goes out is not sent.
+  assert.equal((await ann('PUT', '/alerts', { news: false })).code, 200);
+  const { on, news } = await ann('GET', '/alerts');
+  assert.deepEqual([on, news], [true, false]);
+  const two = await board('POST', `${O}/announcements`, { title: 'Two', body: 'b', email: true });
+  assert.ok(!(await post()).some(x => x.startsWith('ann@')));
+  const three = await board('POST', `${O}/announcements`, { title: 'Three', body: 'b', email: true });
+  await pool.query('UPDATE announcements SET removed=true WHERE id=$1', [three.id]);
+  assert.deepEqual(await post(), []);
+  state.fail = true;
+  await board('POST', `${O}/announcements`, { title: 'Four', body: 'b', email: true });
+  assert.deepEqual(await post(), []);
+  state.fail = false;
+  assert.equal((await post(new Date(Date.now() + 5 * 6e4))).length, two.emailed); // tried again
+});
+
+test('emailing everyone is refused while email is not set up', async () => {
+  const { board } = await setup(false);
+  assert.equal((await board('GET', `${O}/mailing-list`)).available, false);
+  assert.equal((await board('POST', `${O}/announcements`, { title: 'x', body: 'y', email: true })).code, 409);
+  assert.ok(!(await board('GET', `${O}/announcements`)).announcements.some(a => a.title === 'x'));
 });

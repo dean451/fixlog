@@ -66,9 +66,12 @@ Any mail service that offers SMTP works. For Gmail, make an app password at http
 - **Board members** hear about new, reopened and overdue requests, and new messages from owners.
 - **The person who filed a request** hears when the board replies, schedules it, finishes it or moves its date.
 - Several updates within a minute arrive as one email. Emails hold the title of the request and a link, not the messages. If sending fails, Fixlog keeps trying for three days.
-- Only people who have signed in at least once get email. Anyone can turn it off with the Email alerts link on the home page.
+- **Announcements:** the board can tick "Email everyone now" when posting one. Everyone is on the list from the first time they sign in, with nothing to ask for, and off it when they leave. Each person gets their own email, so addresses stay private. The board sees which owners haven't signed in yet.
+- Only people who have signed in at least once get email. Anyone can turn alerts or announcements off, each on its own, with the Email alerts button on the home page.
 
-Violations, meetings and announcements are never emailed: an alert is not legal notice. The demo never emails anyone.
+Most mail accounts limit how many emails go out in a day. Check that yours covers everyone in the community.
+
+Violations and meetings are never emailed: neither an alert nor an announcement is legal notice. The demo never emails anyone.
 
 ## Phone calls
 An AI phone agent or answering service can take calls and file them as requests. Add one under Manage > Community > Phone answering, then follow [docs/phone-agent.md](docs/phone-agent.md). Urgent requests go to the top, are overdue without a reply in an hour, and are marked URGENT in the board's email.

@@ -9,7 +9,7 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 const date = (s) => { const d = new Date(s); return typeof s === 'string' && s && !isNaN(d) ? d.toISOString() : null; };
 const INFO = { address: 300, phone: 50, email: 200, emergency: 200, website: 300, about: 5000 };
 
-export async function registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor }) {
+export async function registerCommunity(app, { pool, me, access, audit, announce, mailingList, canCreate, uploadDir, saveUploads, sendStored, categoriesFor }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (r, c, e) => r.code(c).send({ error: e });
@@ -81,18 +81,24 @@ export async function registerCommunity(app, { pool, me, access, audit, canCreat
   app.get('/orgs/:orgId/announcements', async (req, reply) => {
     const u = await member(req, reply); if (!u) return;
     const seen = (await one('SELECT last_id FROM announcement_reads WHERE user_id=$1 AND org_id=$2', [u.id, req.params.orgId]))?.last_id ?? 0;
-    const rows = await q('SELECT a.id, a.title, a.body, a.pinned, a.created_at, a.user_id, w.name AS author FROM announcements a LEFT JOIN users w ON w.id=a.user_id WHERE a.org_id=$1 AND a.removed=false ORDER BY a.id DESC', [req.params.orgId]);
-    return { announcements: rows.sort((a, b) => b.pinned - a.pinned || b.id - a.id).map(({ user_id, ...a }) => ({ ...a, is_new: a.id > seen && user_id !== u.id })) };
+    const rows = await q('SELECT a.id, a.title, a.body, a.pinned, a.emailed_to, a.created_at, a.user_id, w.name AS author FROM announcements a LEFT JOIN users w ON w.id=a.user_id WHERE a.org_id=$1 AND a.removed=false ORDER BY a.id DESC', [req.params.orgId]);
+    return { announcements: rows.sort((a, b) => b.pinned - a.pinned || b.id - a.id).map(({ user_id, emailed_to, ...a }) => ({ ...a, ...(u.role === 'board' ? { emailed_to } : {}), is_new: a.id > seen && user_id !== u.id })) };
   });
   app.post('/orgs/:orgId/announcements', async (req, reply) => {
     const u = await board(req, reply); if (!u) return;
-    const { title, body, pinned = false } = req.body ?? {};
+    const { title, body, pinned = false, email: send = false } = req.body ?? {};
     if (!text(title, 200)) return bad(reply, 400, 'title is required (200 characters at most)');
     if (!text(body, 10000)) return bad(reply, 400, 'write the announcement (10,000 characters at most)');
-    if (typeof pinned !== 'boolean') return bad(reply, 400, 'pinned must be true or false');
+    if (typeof pinned !== 'boolean' || typeof send !== 'boolean') return bad(reply, 400, 'pinned and email must be true or false');
+    if (send && !(await mailingList(req.params.orgId)).available) return bad(reply, 409, 'email is not set up on this server yet');
     const { id } = await one('INSERT INTO announcements (org_id,title,body,pinned,user_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [req.params.orgId, title.trim(), body.trim(), pinned, u.id]);
-    await audit('announcement_posted', { org: req.params.orgId, title: title.trim(), by: u.id });
-    return reply.code(201).send({ id });
+    const emailed = send ? await announce(req.params.orgId, id, title.trim()) : null;
+    await audit(send ? 'announcement_emailed' : 'announcement_posted', { org: req.params.orgId, title: send ? `${title.trim()} (${emailed} people)` : title.trim(), by: u.id });
+    return reply.code(201).send({ id, emailed });
+  });
+  app.get('/orgs/:orgId/mailing-list', async (req, reply) => {
+    if (!(await board(req, reply))) return;
+    return mailingList(req.params.orgId);
   });
   app.post('/orgs/:orgId/announcements/read', async (req, reply) => {
     const u = await member(req, reply); if (!u) return;

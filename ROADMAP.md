@@ -6,7 +6,7 @@ Each idea starts from something that happens in a real community and that Fixlog
 | --- | --- | --- | --- | --- |
 | 1 | Renters can sign in | Renters, owners | M | |
 | 2 | Run the whole meeting from one screen | Board | L | |
-| 3 | Emails for news and meetings | Everyone | M | Going online |
+| 3 | Emails for meetings | Everyone | M | Going online |
 | 4 | Going online | Everyone | M | A choice of host |
 | 5 | Who pays: the community or the owner | Owners, board | S | |
 | 6 | One problem, many reports | Board, residents | S | |
@@ -40,12 +40,11 @@ Ideas 1, 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real
 
 **For an attorney:** which items may be added after notice has gone out, and what a board may decide outside an open meeting.
 
-## 3. Emails for news and meetings
-**Today:** only updates about requests are emailed.
-1. Email an announcement to everyone, with a choice for people to turn it off.
-2. Meeting reminders with the agenda and a button to sign a proxy.
-3. A page for the board before each meeting: signed in, proxies, and how many more units are needed for quorum, with a reminder to the ones who haven't answered.
-4. Official notice comes last, once an attorney has approved the wording, timing and delivery.
+## 3. Emails for meetings
+**Today:** updates about requests are emailed, and the board can email an announcement to everyone. Real emails need an email account to be connected.
+1. Meeting reminders with the agenda and a button to sign a proxy.
+2. A page for the board before each meeting: signed in, proxies, and how many more units are needed for quorum, with a reminder to the ones who haven't answered.
+3. Official notice comes last, once an attorney has approved the wording, timing and delivery.
 
 ## 4. Going online
 **Today:** Fixlog runs on one computer.
