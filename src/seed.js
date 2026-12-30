@@ -47,6 +47,27 @@ export async function seed(pool, units = 20) {
     for (const [lot, cents] of Object.entries(amounts)) for (const [i, m] of months.entries()) if (!(lot === 'lot107' || (lot === 'lot118' && i))) // these two fell behind
       await pool.query("INSERT INTO ledger (id,org_id,lot_id,kind,amount_cents,on_date,due_on,method,created_at) VALUES ($1,'hoa1',$2,'payment',$3,$4,$4,'check',$5)", [`entry:${lot}:demo${i}`, lot, -cents, `${m}-01`, new Date().toISOString()]);
   }
+  if (units >= 40) { // repairs at every stage: finished ones, one booked, and one with quotes to compare
+    const at = n => new Date(Date.now() + n * 864e5).toISOString(), on = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), firms = new Map();
+    for (const [name, trade, phone, until] of [['Example Plumbing', 'Plumbing', '555-0151', 200], ['Example Pipe and Drain', 'Plumbing', '555-0152', -20], ['Example Electric', 'Electrical', '555-0153', 90], ['Example Fence Co.', 'Fences and gates', '555-0154', 300]]) {
+      firms.set(name, randomUUID());
+      await pool.query("INSERT INTO contractors (id,org_id,name,trade,phone,insured_until) VALUES ($1,'hoa1',$2,$3,$4,$5)", [firms.get(name), name, trade, phone, on(until)]);
+    }
+    await pool.query("INSERT INTO users (id,email,name) VALUES ('demo-neighbor','neighbor@example.com','Demo neighbor')");
+    for (const [title, type, status, ago, jobs] of [
+      ['Pool pump is leaking', 'Water leak', 'acknowledged', 3, [['Example Plumbing', 'Replace the pool pump seal', 48000, null, 'Can come this week. One year warranty.'], ['Example Pipe and Drain', 'Replace the whole pool pump', 129000, null, 'Two weeks for the part.']]],
+      ['Gate will not close', 'Gates, fences and locks', 'scheduled', 6, [['Example Fence Co.', 'Rehang the front gate', 36000, { visit: 2, window: '9 to 11 AM' }]]],
+      ['Walkway lights are out', 'Lighting', 'done', 20, [['Example Electric', 'Replace six walkway lights', 54000, { end: -9, cost: 54000 }]]],
+      ['Water on the laundry floor', 'Water leak', 'done', 34, [['Example Plumbing', 'Fix the laundry room drain', 28000, { end: -25, cost: 34500, why: 'A second valve was broken' }]]]]) {
+      const t = randomUUID();
+      await pool.query("INSERT INTO tickets (id,org_id,title,category,status,user_id,requester_name,requester_contact,created_at,due_at,fix_by,done_at) VALUES ($1,'hoa1',$2,$3,$4,'demo-neighbor','Demo neighbor','neighbor@example.com',$5,$6,$7,$8)",
+        [t, title, type, status, at(-ago), at(2 - ago), at(14 - ago), status === 'done' ? at(jobs[0][3].end) : null]);
+      await pool.query("INSERT INTO events (ticket_id,type,detail) VALUES ($1,'created','via web')", [t]);
+      for (const [firm, summary, cents, w, note] of jobs)
+        await pool.query("INSERT INTO jobs (id,org_id,ticket_id,contractor_id,contractor,summary,amount_cents,note,created_by,created_at,approved_at,visit_on,visit_window,finished_on,final_cents,over_reason,fixed) VALUES ($1,'hoa1',$2,$3,$4,$5,$6,$7,'demo-neighbor',$8,$9,$10,$11,$12,$13,$14,$15)",
+          [randomUUID(), t, firms.get(firm), firm, summary, cents, note ?? null, at(1 - ago), w ? at(2 - ago) : null, w?.visit ? on(w.visit) : null, w?.window ?? null, w?.end ? on(w.end) : null, w?.cost ?? null, w?.why ?? null, w?.end ? true : null]);
+    }
+  }
   if (units >= 40) for (const [lot, name, relation, phone, mail] of [['lot139', 'Alex Kim', 'Owner', '555-0142', null], ['lot140', 'Robin Vega', 'Owner', null, 'robin@example.com']])
     await pool.query('INSERT INTO people (id,lot_id,name,relation,phone,email,share_name,share_phone,share_email) VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8)', [randomUUID(), lot, name, relation, phone, mail, !!phone, !!mail]);
 }

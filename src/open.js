@@ -220,6 +220,11 @@ Fingerprint ${html(hash)}</small></p></html>`;
       yield json('costs', costs);
       yield { name: 'costs.csv', text: csv(['payee', 'purpose', 'amount', 'period', 'paid_by', 'charged_on_sale', 'contract_ends', 'notes'], costs.costs.map(c => ({ ...c, amount: c.amount_cents === null ? '' : c.amount_cents / 100, charged_on_sale: c.on_sale, contract_ends: c.ends_on }))) };
 
+      const repairs = await at('repairs');
+      yield json('repairs', repairs);
+      yield { name: 'repairs.csv', text: csv(['work', 'type', 'contractor', 'approved', 'visit', 'finished', 'cost', 'why_over'], [...repairs.active, ...repairs.finished].map(r => ({ work: r.summary, type: r.type, contractor: r.contractor, approved: r.approved_cents / 100, visit: r.visit_on, finished: r.finished_on, cost: r.final_cents === null ? '' : r.final_cents / 100, why_over: r.over_reason }))) };
+      if (isBoard) yield json('contractors', (await at('contractors'))?.contractors);
+
       // Units: all of them for the board, otherwise the person's own.
       const ids = isBoard ? (await at('units')).units.map(x => x.id) : (await q('SELECT l.id, l.address FROM lots l JOIN lot_owners o ON o.lot_id=l.id WHERE l.org_id=$1 AND o.email=$2 ORDER BY l.address', [org, u.email])).map(x => x.id);
       const homes = [];
