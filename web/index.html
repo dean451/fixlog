@@ -22,7 +22,7 @@ header{background:#fff;border-bottom:1px solid var(--line)}
 .tabs a{display:flex;align-items:center;color:var(--soft);text-decoration:none;font-weight:600}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--act)}
 .side svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .count{min-width:20px;padding:0 6px;border-radius:10px;background:var(--act);color:#fff;font-size:.75rem;line-height:20px;text-align:center}
-main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}.part{display:grid;gap:20px}.part>*{min-width:0}
+main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}main:has(>form,>.card.read)>:is(.card,.units){max-width:680px}.part{display:grid;gap:20px}.part>*{min-width:0}
 .cols{display:grid;gap:28px;align-items:start}.cols>div{display:grid;gap:14px;min-width:0}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:14px;box-shadow:var(--lift);min-width:0}
 a.card{color:inherit;text-decoration:none}a.card:hover{border-color:#b9c4d0}
@@ -173,7 +173,7 @@ const progressCard=p=>`<h2>How requests are going</h2><div class="card">${p.open
    <details><summary>By type</summary><table><thead><tr><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Overdue</th></tr></thead><tbody>${p.types.map(t=>`<tr><td>${esc(t.type)}</td><td>${t.open}</td><td>${t.overdue}</td></tr>`).join('')}</tbody></table></details>`:'<p>No open requests.</p>'}
    <p class="soft">${p.done_30_days} finished in the last 30 days. This covers the whole community, and every owner sees the same numbers. It never shows who reported something.</p></div>`;
 const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
-const place=t=>esc(t.lot_address||'Common area');
+const place=t=>t.lot_address?esc(unitName(t.lot_address)):'Common area';
 const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
   return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
 const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
@@ -212,7 +212,7 @@ const options=(list,at)=>list.map(([v,t])=>`<option value="${esc(v)}" ${v===at?'
 // "Fix by" is a plain date. It passes when that day is over wherever the reader is.
 const fixDay=t=>t.due_at.slice(0,10),fixBy=t=>new Date(fixDay(t)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'});
 const violationTag=t=>t.status==='done'?`<span class="tag ok">${t.outcome==='withdrawn'?'Withdrawn':'Fixed'}</span>`:new Date().toLocaleDateString('en-CA')>fixDay(t)?`<span class="tag bad">Was due ${fixBy(t)}</span>`:`<span class="tag">Fix by ${fixBy(t)}</span>`;
-const violationCard=v=>`<a class="card" href="#/request/${v.id}"><div class="row between"><h2>${esc(v.title)}</h2><span class="row">${v.unread?'<span class="tag new">New reply</span>':''}${violationTag(v)}</span></div><p class="soft">${esc(v.address)}, ${esc(v.category)}</p></a>`;
+const violationCard=v=>`<a class="card" href="#/request/${v.id}"><div class="row between"><h2>${esc(v.title)}</h2><span class="row">${v.unread?'<span class="tag new">New reply</span>':''}${violationTag(v)}</span></div><p class="soft">${esc(unitName(v.address))}, ${esc(v.category)}</p></a>`;
 // A bare number says nothing on its own. A street address does.
 const unitName=a=>/^[a-z]?-?\d+-?[a-z]?$/i.test(a)?`Unit ${a}`:a;
 // Someone asked for a list of units may type how many there are.
@@ -302,7 +302,7 @@ function electionCard(v,i){
   const tag=i.result?(i.result.valid?(i.result.tied.length?'<span class="tag bad">Tied</span>':'<span class="tag ok">Decided</span>'):'<span class="tag">Not decided</span>'):started?`<span class="tag">${many(i.voted_lots.length,'unit')} voted</span>`:'';
   const person=c=>`<li><div><b>${esc(c.name)}</b>${c.is_me?' <span class="tag new">You</span>':''}${c.statement?`<p class="pre">${esc(c.statement)}</p>`:''}</div>${editable&&(c.is_me||v.is_board)?`<span class="row">${c.is_me?`<button class="quiet" data-do="statement" data-id="${c.id}" data-now="${esc(c.statement)}">Edit</button>`:''}<button class="quiet" data-do="dropCandidate" data-id="${c.id}" data-name="${esc(c.name)}" ${c.is_me?'data-me':''}>${c.is_me?'Withdraw':'Remove'}</button></span>`:''}</li>`;
   const form=l=>{const told=toldOf(l.proxy,i),lots=votesFor(v,i);
-   return `<form data-submit="castBallot" data-id="${i.id}" data-key="${esc(l.id)}" data-name="${esc(l.address)}" ${told?`data-told="${esc(JSON.stringify(told))}"`:''}><h3>${lots.length>1||l.via==='proxy'?`Ballot for ${esc(l.address)}`:'Your ballot'}</h3>${told?`<p>The owner's instructions: ${esc(choiceText(i,told))}</p>`:`<p class="soft">${howVote(i)}</p>${ballotBox(i,i.id)}`}<div><button class="main">${told?'Vote as instructed':'Cast ballot'}</button></div></form>`};
+   return `<form data-submit="castBallot" data-id="${i.id}" data-key="${esc(l.id)}" data-name="${esc(unitName(l.address))}" ${told?`data-told="${esc(JSON.stringify(told))}"`:''}><h3>${lots.length>1||l.via==='proxy'?`Ballot for ${esc(unitName(l.address))}`:'Your ballot'}</h3>${told?`<p>The owner's instructions: ${esc(choiceText(i,told))}</p>`:`<p class="soft">${howVote(i)}</p>${ballotBox(i,i.id)}`}<div><button class="main">${told?'Vote as instructed':'Cast ballot'}</button></div></form>`};
   const canAdd=editable&&v.can_nominate&&(v.is_board||(!open&&i.nominations_open));
   return `<div class="card" id="i-${i.id}"><div class="row between"><h2>${esc(i.title)}</h2>${tag}</div><p class="soft">${howCount(i)}</p>
    ${i.result?electionResult(i):''}
@@ -319,7 +319,7 @@ function itemCard(v,i){
   if(isEl(i))return electionCard(v,i);
   const any=i.voted_lots.length,ended=v.meeting.status==='closed',q=v.quorum;
   const ballot=l=>{const told=l.proxy?.instructions[i.root_id];
-   return `<div class="row"><span>${esc(l.address)}</span>${(told?[told]:['yes','no','abstain']).map(c=>`<button data-do="vote" data-item="${i.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}" data-title="${esc(i.title)}" data-choice="${c}">${c[0].toUpperCase()+c.slice(1)}</button>`).join('')}${told?'<span class="soft">as the owner instructed</span>':''}</div>`};
+   return `<div class="row"><span>${esc(unitName(l.address))}</span>${(told?[told]:['yes','no','abstain']).map(c=>`<button data-do="vote" data-item="${i.id}" data-lot="${esc(l.id)}" data-name="${esc(unitName(l.address))}" data-title="${esc(i.title)}" data-choice="${c}">${c[0].toUpperCase()+c.slice(1)}</button>`).join('')}${told?'<span class="soft">as the owner instructed</span>':''}</div>`};
   return `<div class="card"><div class="row between"><h2>${esc(i.title)}</h2>${any||ended?`<span class="tag ${i.passed?'ok':''}">${ended?(i.passed?'Passed':'Did not pass'):(i.passed?'Passing':'Not passing yet')}</span>`:''}</div>
    ${any||ended||(v.meeting.status==='open'&&v.online_voting!=='off')?`<p>${['yes','no','abstain'].map(c=>`${pc(i.tally[c],q.total)} ${c} (${i.units[c]})`).join(', ')}</p>`:''}<p class="soft">Needs: ${RULES[i.rule].toLowerCase()}.</p>${votesFor(v,i).map(ballot).join('')}</div>`}
 // Why there is nothing to press, when there isn't.
@@ -333,8 +333,8 @@ function voteNote(v){if(v.is_board)return '';
   return v.lots.some(mayVote)?'You have voted on everything.':'You have no votes to cast here.'}
 function givenRow(v,l){
   const m=v.meeting,sign=`#/sign/${m.id}~${encodeURIComponent(l.id)}`,can=live(v)&&!v.proxy_closed;
-  return `<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View or print</a>${can?`<a href="${sign}">Replace</a>`:''}${live(v)?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}">Cancel</button>`:''}</span></div>`}
-const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.length,'proxy','proxies')} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(p.address)}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}${p.source==='paper'?', on paper':''}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`;
+  return `<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View or print</a>${can?`<a href="${sign}">Replace</a>`:''}${live(v)?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(unitName(l.address))}">Cancel</button>`:''}</span></div>`}
+const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.length,'proxy','proxies')} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(unitName(p.address))}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}${p.source==='paper'?', on paper':''}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`;
 const signLink=(v,l,t)=>`<a class="btn" href="#/sign/${v.meeting.id}~${encodeURIComponent(l.id)}">${t}</a>`;
 const auditText=e=>{const u=e.unit??'A unit';return {
   meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',units_added:`Added ${e.title}`,unit_renamed:`Unit renamed: ${e.title}`,
@@ -372,7 +372,7 @@ setInterval(async()=>{const [p,id]=route();if(!me||p!=='request'||document.hidde
     if(box.dataset.seen!==n){box.innerHTML=html;box.dataset.seen=n;el('track').innerHTML=v.ticket.kind==='violation'?violationTag(v.ticket):track(v.ticket);markRead(id,v)}}catch{}},10000);
 
 let deskFind='';
-const deskList=v=>v.units.map(x=>`<a href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}" data-find="${esc([x.address,...x.owners,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}"><span><b>${esc(x.address)}</b> <span class="soft">${esc(x.seat?.attendee||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
+const deskList=v=>v.units.map(x=>`<a href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}" data-find="${esc([x.address,...x.owners,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}"><span><b>${esc(unitName(x.address))}</b> <span class="soft">${esc(x.seat?.attendee||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
   <span class="tag ${x.blocked?'bad':x.seat?'ok':''}">${x.blocked?'Behind':x.seat?(v.items.length&&x.voted.length>=v.items.length?'Voted':x.voted.length?'Part voted':'Here'):'Not here'}</span></a>`).join('');
 // Every word typed has to match, so "unit 12" and "smith" both work.
 function filterDesk(){const box=el('desklist');if(!box)return;const words=deskFind.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
@@ -390,7 +390,7 @@ async function requestForm(ask){
   return `<h1>${ask?'Ask the board a question':log?'Log a request':'Report a problem'}</h1>${log?'<p class="read">For problems people call, email or tell you about.</p>':''}${!ask&&!log&&info.emergency?`<p class="read">For an emergency, call <a href="tel:${esc(info.emergency.replace(/[^\d+]/g,''))}">${esc(info.emergency)}</a>.</p>`:''}<form class="card" data-submit="createTicket">
    <label class="f">${ask?'Your question, in one line':"What's broken?"}<input name="title" required maxlength="200" ${ask?'':'placeholder="Hose bib by the garage leaks"'}></label>
    ${ask?'':`<label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>`}
-   <div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,l.address]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
+   <div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,unitName(l.address)]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
    <label class="f">${ask?'Topic':'Type'}<select name="category">${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
    ${log?'<div class="two"><label class="f">Who reported it (optional)<input name="who" maxlength="200" autocomplete="off"></label><label class="f">Their phone or email (optional)<input name="reach" maxlength="200" autocomplete="off"></label></div><p class="soft">Only the board sees this request, so tell them yourself when it is done.</p>':''}
    <label class="f">Details (optional)<textarea name="description" rows="4" maxlength="5000"></textarea></label>
@@ -416,7 +416,7 @@ const pages={
    ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`Check in to ${v.meeting.title}`,'Open now'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
    board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
    board()&&stuck&&['#/requests',`${many(stuck,'request')} not finished on time`,'Finish it, or move the date and say why'],
-   ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${r.address}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
+   ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${unitName(r.address)}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
    ...violations.filter(x=>!board()&&x.mine&&x.status!=='done').map(x=>[`#/request/${x.id}`,`Violation: ${x.title}`,`Fix by ${fixBy(x)}`]),
    ...violations.filter(x=>x.unread&&(board()||!(x.mine&&x.status!=='done'))).map(x=>[`#/request/${x.id}`,`New reply: ${x.title}`,x.address]),
    ...active.filter(t=>t.unread).map(t=>[`#/request/${t.id}`,`New reply: ${t.title}`,'']),
@@ -478,7 +478,7 @@ const pages={
  async directory(){
   const {units}=await api('GET',`/orgs/${ORG}/directory`);
   return `${section('community','directory')}<h2>Neighbor directory</h2><p class="read">Only people who chose to be listed. ${com.lots.length?'<a href="#/unit">Choose what neighbors see about you</a>.':''}</p>
-   ${units.length?`<label class="f">Search<input type="search" data-input="library" autocomplete="off" placeholder="Name or unit"></label><div id="library"><section class="group"><div class="units">${units.flatMap(u=>u.people.map(p=>`<div class="line" data-find="${esc(`${u.address} ${p.name}`.toLowerCase())}"><div><b>${esc(p.name)}</b> <span class="soft">${esc(u.address)}${p.relation?`, ${esc(p.relation)}`:''}</span></div><div class="reach">${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</div></div>`)).join('')}</div></section></div><p id="nolib" role="status" hidden>Nobody matches that.</p>`:'<p>Nobody has chosen to be listed yet.</p>'}`},
+   ${units.length?`<label class="f">Search<input type="search" data-input="library" autocomplete="off" placeholder="Name or unit"></label><div id="library"><section class="group"><div class="units">${units.flatMap(u=>u.people.map(p=>`<div class="line" data-find="${esc(`${u.address} ${p.name}`.toLowerCase())}"><div><b>${esc(p.name)}</b> <span class="soft">${esc(unitName(u.address))}${p.relation?`, ${esc(p.relation)}`:''}</span></div><div class="reach">${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</div></div>`)).join('')}</div></section></div><p id="nolib" role="status" hidden>Nobody matches that.</p>`:'<p>Nobody has chosen to be listed yet.</p>'}`},
  // ---- who gets paid
  async costs(){
   const {costs,changes,units}=await api('GET',`/orgs/${ORG}/costs`),yearly=l=>l.reduce((s,c)=>s+(c.period==='month'?12:c.period==='year'?1:0)*(c.amount_cents??0),0);
@@ -509,8 +509,8 @@ const pages={
   const [{resales:list},{units}]=await Promise.all([api('GET',`/orgs/${ORG}/resales`),board()?api('GET',`/orgs/${ORG}/addresses`):{units:com.lots}]);
   const wait=list.filter(r=>r.status==='requested'),free=units.filter(l=>!wait.some(r=>r.lot_id===l.id));
   return `${section('requests','resales')}<p class="read">A buyer needs a certificate from the association, plus its governing documents and budget. Fixlog puts them in one packet. It is free, and there is no rush fee.</p>
-   ${list.map(r=>`<a class="card" href="#/resale/${r.id}"><div class="row between"><h2>${esc(r.address)}</h2>${r.status==='ready'?'<span class="tag ok">Ready</span>':`<span class="tag ${new Date(r.due_at)<Date.now()?'bad':''}">Due ${day(r.due_at)}</span>`}</div><p class="soft">Asked for ${day(r.created_at)}${r.issued_at?`, issued ${day(r.issued_at)}`:''}</p></a>`).join('')}
-   ${free.length?`<form class="card" data-submit="askResale"><h2>${board()?'Start a packet for an owner':'Get a resale packet'}</h2><label class="f">Unit<select name="lot" required>${units.length>1?'<option value="">Choose</option>':''}${options(free.map(l=>[l.id,l.address]))}</select></label><label class="f">Closing date, or anything the board should know (optional)<textarea name="note" rows="3" maxlength="1000"></textarea></label><div><button class="main">${board()?'Start packet':'Ask for the packet'}</button></div></form>`:list.length||units.length?'':'<p>No unit is linked to you yet.</p>'}`},
+   ${list.map(r=>`<a class="card" href="#/resale/${r.id}"><div class="row between"><h2>${esc(unitName(r.address))}</h2>${r.status==='ready'?'<span class="tag ok">Ready</span>':`<span class="tag ${new Date(r.due_at)<Date.now()?'bad':''}">Due ${day(r.due_at)}</span>`}</div><p class="soft">Asked for ${day(r.created_at)}${r.issued_at?`, issued ${day(r.issued_at)}`:''}</p></a>`).join('')}
+   ${free.length?`<form class="card" data-submit="askResale"><h2>${board()?'Start a packet for an owner':'Get a resale packet'}</h2><label class="f">Unit<select name="lot" required>${units.length>1?'<option value="">Choose</option>':''}${options(free.map(l=>[l.id,unitName(l.address)]))}</select></label><label class="f">Closing date, or anything the board should know (optional)<textarea name="note" rows="3" maxlength="1000"></textarea></label><div><button class="main">${board()?'Start packet':'Ask for the packet'}</button></div></form>`:list.length||units.length?'':'<p>No unit is linked to you yet.</p>'}`},
  async resale(id){
   const {resale:r,certificate:c,form:f,hash,intact}=await api('GET','/resales/'+id),back='<a href="#/resales">Back to selling a unit</a>';
   if(c)return `<div class="row between noprint">${back}<div class="row"><button data-do="print">Print</button><a class="btn main" href="/resales/${id}/packet.zip" download>Download packet</a></div></div>
@@ -519,7 +519,7 @@ const pages={
     <div><h2>Fees due because of the sale</h2><p>${c.fees.map(x=>`${esc(x.payee)}, ${esc(x.purpose)}: ${dollars(x.amount_cents)}`).join('<br>')||'None'}</p></div>
     <div><h2>Documents in this packet</h2><p>${c.papers.map(p=>p.id?`${p.label}: ${esc(p.title)}`:`${p.label}: not included`).join('<br>')}</p></div>
     <div><h2>Approved for the association by</h2><p>${esc(c.approved_by)}</p></div><div><h2>Charge for this packet</h2><p>None</p></div><p class="soft" style="overflow-wrap:anywhere">Record ${esc(c.id)}<br>Fingerprint ${esc(hash)}</p></article>`;
-  const head=`<div>${back}</div><h1>Resale packet for ${esc(r.address)}</h1>`,note=r.note?`<div class="card"><h2>Note with the request</h2><p class="pre">${esc(r.note)}</p></div>`:'',stop=r.status==='requested'?`<button type="button" class="quiet" data-do="dropResale" data-id="${esc(id)}">Cancel this request</button>`:'';
+  const head=`<div>${back}</div><h1>Resale packet for ${esc(unitName(r.address))}</h1>`,note=r.note?`<div class="card"><h2>Note with the request</h2><p class="pre">${esc(r.note)}</p></div>`:'',stop=r.status==='requested'?`<button type="button" class="quiet" data-do="dropResale" data-id="${esc(id)}">Cancel this request</button>`:'';
   if(!f)return `${head}<div class="card read"><p>${r.status==='cancelled'?'This request was cancelled.':`The board has your request. It is due by <b>${day(r.due_at)}</b>. Your packet will appear here, free of charge.`}</p><div>${stop}</div></div>${note}`;
   const q=s=>f.questions.filter(x=>x.scope===s).map(x=>`<label class="f">${esc(x.label)}<textarea data-q="${x.key}" rows="2" required maxlength="3000" placeholder="${esc(x.hint)}">${esc(f.saved.answers[x.key])}</textarea></label>`).join('');
   return `${head}<p class="read">Due by ${day(r.due_at)}. Answer every question, and write None if there is nothing. The buyer relies on these answers, so check each one.</p>${note}
@@ -538,7 +538,7 @@ const pages={
   ticketKey=newId();const [{units},{house_rules}]=await Promise.all([api('GET',`/orgs/${ORG}/addresses`),api('GET',`/orgs/${ORG}/house-rules`)]);
   return `<div><a href="#/violations">Back to violations</a></div><h1>Report a rule violation</h1><p class="read">The board sees this report and who sent it. Fixlog doesn't show it to the unit you name.</p><form class="card" data-submit="createTicket"><input type="hidden" name="category" value="Report a rule violation"><input type="hidden" name="lot" value="">
    <label class="f">What happened, in one line<input name="title" required maxlength="200"></label><label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
-   <div class="two"><label class="f">Which unit<select name="about"><option value="">Not sure</option>${options(units.map(u=>[u.id,u.address]))}</select></label><label class="f">Which rule<select name="rule"><option value="">Not sure</option>${options(house_rules.map(r=>[r.id,r.title]))}</select></label></div>
+   <div class="two"><label class="f">Which unit<select name="about"><option value="">Not sure</option>${options(units.map(u=>[u.id,unitName(u.address)]))}</select></label><label class="f">Which rule<select name="rule"><option value="">Not sure</option>${options(house_rules.map(r=>[r.id,r.title]))}</select></label></div>
    <label class="f">When, and anything else the board should know<textarea name="description" rows="4" maxlength="5000"></textarea></label><div><button class="main">Send report</button></div></form>`},
  async 'new-violation'(from){
   if(!board())throw new Error('board only');
@@ -546,7 +546,7 @@ const pages={
   const day=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
   return `<div><a href="#/${from?`request/${from}`:'violations'}">Back</a></div><h1>Open a violation</h1><p class="read">The unit's owners see this and can reply. It is not emailed, it is not legal notice and it doesn't issue a fine.</p>
    ${report?`<div class="card"><p><b>From the report: ${esc(report.title)}</b></p>${report.description?`<p class="pre">${esc(report.description)}</p>`:''}<p class="soft">The owners can't see this report or who sent it, so don't name them below.</p></div>`:''}
-   <form class="card" data-submit="openViolation" data-from="${esc(from??'')}"><div class="two"><label class="f">Unit<select name="lot" required><option value="">Choose</option>${options(units.map(u=>[u.id,u.address]),report?.about_lot_id)}</select></label>
+   <form class="card" data-submit="openViolation" data-from="${esc(from??'')}"><div class="two"><label class="f">Unit<select name="lot" required><option value="">Choose</option>${options(units.map(u=>[u.id,unitName(u.address)]),report?.about_lot_id)}</select></label>
     <label class="f">Rule<select name="rule"><option value="">None of these</option>${options(house_rules.map(r=>[r.id,r.title]),report?.rule_id)}</select></label></div>
     <label class="f">What is wrong<input name="title" required maxlength="200"></label><label class="f">What needs to happen<textarea name="description" rows="4" required maxlength="5000"></textarea></label>
     <label class="f">Fix it by<input name="fixby" type="date" required min="${day(0)}" value="${day(14)}" style="max-width:12em"></label><label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label><div><button class="main">Open violation</button></div></form>`},
@@ -617,13 +617,13 @@ const pages={
   const all=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(v=>v.items.length),at=s=>all.filter(v=>v.meeting.status===s);
   const head=v=>`<div class="row between"><p><a href="#/meeting/${v.meeting.id}">${esc(v.meeting.title)}</a>${v.meeting.starts_at?`<span class="soft">, ${when(v.meeting.starts_at)}</span>`:''}</p>${trialTag(v)}</div>`;
   const group=(title,list,f)=>list.length?`<h2>${title}</h2>${list.map(v=>head(v)+f(v)).join('')}`:'';
-  return section('meetings','voting',newMeeting())+(group('Open now',at('open'),v=>`${toCheckIn(v).map(l=>`<div class="row between"><span>${esc(l.address)} is not checked in</span>${checkInBtn(v,l)}</div>`).join('')}${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`)
+  return section('meetings','voting',newMeeting())+(group('Open now',at('open'),v=>`${toCheckIn(v).map(l=>`<div class="row between"><span>${esc(unitName(l.address))} is not checked in</span>${checkInBtn(v,l)}</div>`).join('')}${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`)
    +group('Coming up',at('scheduled'),v=>v.items.map(i=>itemCard(v,i)).join(''))
    +group('Decided',at('closed').reverse(),v=>v.items.map(i=>itemCard(v,i)).join(''))||'<p>Nothing to vote on yet. Items appear here once a meeting has an agenda.</p>')},
  async proxies(){
   const list=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(live);
-  const row=(v,l)=>l.via==='proxy'?`<div class="row between"><span>${esc(l.address)} <span class="soft">You hold this proxy, ${scopeText(l.proxy)}</span></span><a href="#/proxy/${l.proxy.id}">View</a></div>`
-   :`<div class="row between"><span>${esc(l.address)}</span>${l.given?'':v.proxy_closed?'<span class="soft">No proxy signed</span>':signLink(v,l,'Sign a proxy')}</div>${l.given?givenRow(v,l):''}`;
+  const row=(v,l)=>l.via==='proxy'?`<div class="row between"><span>${esc(unitName(l.address))} <span class="soft">You hold this proxy, ${scopeText(l.proxy)}</span></span><a href="#/proxy/${l.proxy.id}">View</a></div>`
+   :`<div class="row between"><span>${esc(unitName(l.address))}</span>${l.given?'':v.proxy_closed?'<span class="soft">No proxy signed</span>':signLink(v,l,'Sign a proxy')}</div>${l.given?givenRow(v,l):''}`;
   return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, plus paper ones entered at the front desk.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
    ${list.map(v=>`<div class="card"><div><h2>${esc(v.meeting.title)}</h2>${v.meeting.starts_at?`<p class="soft">${when(v.meeting.starts_at)}</p>`:''}</div>${v.is_board?'':v.lots.map(l=>row(v,l)).join('')||'<p class="soft">No units are linked to your account.</p>'}${v.proxy_closed?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>${v.proxies?onFile(v):''}`).join('')||'<p>No meetings are planned.</p>'}`},
  async meeting(id){
@@ -631,7 +631,7 @@ const pages={
   const tools=[m.status==='scheduled'&&'<button class="main" data-do="act" data-act="open">Open meeting</button>',
    open&&!q.met&&q.has_next_step&&'<button data-do="act" data-act="adjourn">Adjourn, no quorum</button>',open&&'<button data-do="act" data-act="close">Close meeting</button>'].filter(Boolean);
   const unit=l=>{const who=l.via==='proxy'?` <span class="soft">by proxy, ${scopeText(l.proxy)}</span>`:'',btn=open&&!l.blocked&&!l.checked_in;
-   return `<div class="row between"><span>${esc(l.address)}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?'<span class="tag ok">Checked in</span>':''}
+   return `<div class="row between"><span>${esc(unitName(l.address))}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?'<span class="tag ok">Checked in</span>':''}
      ${btn?checkInBtn(v,l):''}${l.via==='proxy'?`<a href="#/proxy/${l.proxy.id}">View proxy</a>`:''}
      ${l.via==='owner'&&!l.given&&canProxy?signLink(v,l,"Can't make it? Sign a proxy"):''}</span></div>
     ${l.given?givenRow(v,l):''}`};
@@ -660,13 +660,13 @@ const pages={
   const also=p&&x.seat?.method==='proxy'?v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&y.proxy.holder.toLowerCase()===p.holder.toLowerCase()):[];
   const quorumOnly=x.seat?.method==='proxy'&&p?.scope==='quorum',left=v.items.filter(i=>!x.voted.includes(i.id)&&!i.counted&&!(isEl(i)&&!i.candidates.length));
   const marks=(i,told)=>isEl(i)?`<fieldset><legend>${esc(i.title)}</legend>${told?`<label class="opt"><input type="checkbox" class="told" data-item="${i.id}" value="${esc(JSON.stringify(told))}"><span>${esc(choiceText(i,told))}</span></label><p class="soft">Set by the owner on the proxy.</p>`:`<p class="soft">${i.method==='ranked'?'Tap people in the order ranked on the paper.':`Tap up to ${i.seats}.`}</p>${ballotBox(i,i.id)}`}</fieldset>`:`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
-  return `<div><a href="#/desk/${mid}">Back to the front desk</a></div><div class="row between"><h1>${esc(x.address)}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Checked in</span>':''}</div>
+  return `<div><a href="#/desk/${mid}">Back to the front desk</a></div><div class="row between"><h1>${esc(unitName(x.address))}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Checked in</span>':''}</div>
    <p>${x.owners.length?`Owner on file: ${x.owners.map(esc).join(', ')}`:'No owner on file. Check ownership against your records.'}</p>
    ${p?`<p>${esc(p.holder)} holds a ${p.source==='paper'?'paper ':''}proxy, ${scopeText(p)}. <a href="#/proxy/${p.id}">View</a></p>`:''}
    ${done?`<p>This meeting is ${esc(m.status)}.</p>`:''}
    ${x.seat?`<div class="card"><div class="row between"><p>${x.seat.method==='simulated'?'Checked in by the test tool':`Here ${x.seat.method==='proxy'?'by proxy':'as owner'}${x.seat.attendee?`: ${esc(x.seat.attendee)}`:''}${x.seat.desk?'':', from their phone'}`}</p>${open&&!x.voted.length?`<button data-do="deskUndo" ${hid} data-what="checkin/undo" data-ask="Undo this check-in?">Undo check-in</button>`:''}</div>
      ${open&&x.seat.method==='proxy'?`<form class="row" data-submit="deskIn" ${hid}><input type="hidden" name="as" value="owner"><label class="f">The owner is here after all? Their name<input name="name" required maxlength="200"></label><button>Switch to owner</button></form>`:''}
-     ${also.length&&open?`<p>${esc(p.holder)} also holds proxies for ${also.map(y=>esc(y.address)).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-name="${esc(x.seat.attendee||p.holder)}">Check in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
+     ${also.length&&open?`<p>${esc(p.holder)} also holds proxies for ${also.map(y=>esc(unitName(y.address))).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-name="${esc(x.seat.attendee||p.holder)}">Check in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
     :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Check in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name=""><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
       <label class="f">Name of the person here<input name="name" required maxlength="200" autocomplete="off"></label><p class="soft">Check who they are before you check them in.</p><div><button class="main">Check in</button></div></form>`:''}
    ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Paper ballot</h2>
@@ -686,7 +686,7 @@ const pages={
   const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET','/meetings/'+mid),l=v.lots.find(x=>x.id===lot&&x.via==='owner');
   if(!l)throw new Error('That unit is not linked to your account.');
   if(v.proxy_closed)throw new Error(`New proxies are closed: ${v.proxy_closed}.`);
-  return `<div><a href="#/meeting/${mid}">Back to the meeting</a></div><h1>Sign a proxy for ${esc(l.address)}</h1>
+  return `<div><a href="#/meeting/${mid}">Back to the meeting</a></div><h1>Sign a proxy for ${esc(unitName(l.address))}</h1>
    <p>Someone you trust attends <b>${esc(v.meeting.title)}</b>${v.meeting.starts_at?` on ${when(v.meeting.starts_at)}`:''} in your place. If it is adjourned, this covers the continuation too.</p>
    ${l.given?`<p class="tag">This replaces your proxy to ${esc(l.given.holder)}.</p>`:''}
    <form class="card" data-submit="signProxy" data-id="${mid}" data-key="${esc(lot)}">
@@ -698,7 +698,7 @@ const pages={
     ${v.items.length?`<fieldset id="how"><legend>How should they vote?</legend>${instruct(v.items,'They decide')}
      <p class="soft">Fixlog holds them to your choices. They and the board can see what you pick. If someone you ranked drops out, your other choices still count.</p></fieldset>`:''}
     <label class="f">Your full name, as your signature<input name="signature" required maxlength="200" autocomplete="name"></label>
-    <label class="opt"><input name="agree" type="checkbox" required><span>I own ${esc(l.address)}, and typing my name above is my signature on this proxy.</span></label>
+    <label class="opt"><input name="agree" type="checkbox" required><span>I own ${esc(unitName(l.address))}, and typing my name above is my signature on this proxy.</span></label>
     <div><button class="main">Sign and file proxy</button></div><p class="soft">You can cancel or replace it from the meeting page. It expires after ${many(v.proxy_months,'month')}.</p></form>`},
  async proxy(id){
   const v=await api('GET','/proxies/'+id),p=v.proxy,d=x=>new Date(x).toLocaleString([],{dateStyle:'long',timeStyle:'short'});
@@ -720,9 +720,9 @@ const pages={
     <p class="soft">Every unit gets an equal share. You can paste a column from a spreadsheet. To rename a unit, open it below.</p><div><button class="main">Add units</button></div></form></details>
    <details class="card"><summary>Set ownership shares</summary><form data-submit="shares"><label class="f">One unit per line, then a comma and its share in percent<textarea name="list" rows="8" required placeholder="Unit 101, 0.9615"></textarea></label>
     <p class="soft">If every unit has an equal say, leave this alone. Otherwise copy the shares from your governing documents. All units together must come to 100%.</p><div><button class="main">Save shares</button></div></form></details>
-   <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}">${esc(u.address)}</a><br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
-     <td>${u.owners.map(esc).join('<br>')||'<span class="soft">None</span>'}<br><button class="quiet" style="padding:0" data-do="editOwners" data-id="${esc(u.id)}" data-name="${esc(u.address)}" data-owners="${esc(u.owners.join(', '))}">Edit</button></td>
-     <td><input type="checkbox" style="width:22px;height:22px" aria-label="${esc(u.address)} is current on assessments" ${u.good_standing?'checked':''} data-change="standing" data-id="${esc(u.id)}"></td></tr>`).join('')}</tbody></table></div>`},
+   <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}">${esc(unitName(u.address))}</a><br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
+     <td>${u.owners.map(esc).join('<br>')||'<span class="soft">None</span>'}<br><button class="quiet" style="padding:0" data-do="editOwners" data-id="${esc(u.id)}" data-name="${esc(unitName(u.address))}" data-owners="${esc(u.owners.join(', '))}">Edit</button></td>
+     <td><input type="checkbox" style="width:22px;height:22px" aria-label="${esc(unitName(u.address))} is current on assessments" ${u.good_standing?'checked':''} data-change="standing" data-id="${esc(u.id)}"></td></tr>`).join('')}</tbody></table></div>`},
  async rules(){
   const {rules:r}=await api('GET',`/orgs/${ORG}/rules`),box=(k,t)=>`<label class="opt"><input type="checkbox" name="${k}" ${r[k]?'checked':''}><span>${t}</span></label>`;
   setTimeout(()=>{if(el('steps')&&!el('steps').children.length)r.quorum_steps.forEach(addStep)});
