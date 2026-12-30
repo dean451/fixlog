@@ -33,6 +33,7 @@ import { registerHomes } from './homes.js';
 import { registerOpen } from './open.js';
 import { registerMail } from './mail.js';
 import { registerIntake } from './intake.js';
+import { registerDues } from './dues.js';
 
 // Fingerprint of the server's code on disk.
 function codeVersion(dir) {
@@ -427,6 +428,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
+  await registerDues(app, { pool, me, access, audit });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;

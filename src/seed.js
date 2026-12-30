@@ -27,6 +27,13 @@ export async function seed(pool, units = 20) {
     await pool.query('INSERT INTO costs (id,org_id,payee,purpose,amount_cents,period,paid_by,on_sale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [c, 'hoa1', payee, purpose, cents, period, paid_by, on_sale]);
     await pool.query("INSERT INTO cost_changes (org_id,cost_id,change,payee,purpose,amount_cents,period,paid_by) VALUES ('hoa1',$1,'added',$2,$3,$4,$5,$6)", [c, payee, purpose, cents, period, paid_by]);
   }
+  if (units >= 40) { // three months of dues by square footage. The charges are posted when the server starts.
+    const months = [2, 1, 0].map(n => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - n, 1)).toISOString().slice(0, 7); }), amounts = {};
+    for (let n = 101; n < 101 + units; n++) { const sqft = [720, 850, 980, 1240][n % 4]; amounts[`lot${n}`] = Math.round(sqft * 38); await pool.query('UPDATE lots SET sqft=$1 WHERE id=$2', [sqft, `lot${n}`]); }
+    await pool.query("INSERT INTO dues_schedules (org_id,starts,method,rate,amounts,created_at) VALUES ('hoa1',$1,'sqft',380000,$2,$3)", [months[0], JSON.stringify(amounts), new Date().toISOString()]);
+    for (const [lot, cents] of Object.entries(amounts)) for (const [i, m] of months.entries()) if (!(lot === 'lot107' || (lot === 'lot118' && i))) // these two fell behind
+      await pool.query("INSERT INTO ledger (id,org_id,lot_id,kind,amount_cents,on_date,due_on,method,created_at) VALUES ($1,'hoa1',$2,'payment',$3,$4,$4,'check',$5)", [`entry:${lot}:demo${i}`, lot, -cents, `${m}-01`, new Date().toISOString()]);
+  }
   if (units >= 40) for (const [lot, name, relation, phone, mail] of [['lot139', 'Alex Kim', 'Owner', '555-0142', null], ['lot140', 'Robin Vega', 'Owner', null, 'robin@example.com']])
     await pool.query('INSERT INTO people (id,lot_id,name,relation,phone,email,share_name,share_phone,share_email) VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8)', [randomUUID(), lot, name, relation, phone, mail, !!phone, !!mail]);
 }

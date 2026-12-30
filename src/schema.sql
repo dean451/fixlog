@@ -130,3 +130,13 @@ CREATE TABLE IF NOT EXISTS mail_off (email text PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS intake_keys (id text PRIMARY KEY, org_id text NOT NULL, name text NOT NULL, key_hash text NOT NULL, created_at timestamptz NOT NULL, last_used_at timestamptz, removed boolean NOT NULL DEFAULT false);
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS intake_key text; -- which service took the call
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS urgent boolean NOT NULL DEFAULT false;
+-- Dues (see dues.js). amounts: what each unit pays a month, as JSON {lot id: cents}, fixed when the board sets it. starts: 'YYYY-MM'.
+-- rate: millionths of a dollar for each square foot, or cents: the total for 'share', or for each unit for 'same'.
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS sqft integer;
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS dues_day integer NOT NULL DEFAULT 1;    -- day of the month dues are due
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS dues_grace integer NOT NULL DEFAULT 10; -- days after that before a unit counts as behind
+CREATE TABLE IF NOT EXISTS dues_schedules (id serial PRIMARY KEY, org_id text NOT NULL, starts text NOT NULL, method text NOT NULL, rate integer, amounts text NOT NULL, user_id text, created_at timestamptz NOT NULL);
+-- Only ever added to. amount_cents: above zero is owed, below zero was paid or credited. kind: 'dues', 'charge', 'payment', 'credit' or 'undo'. Dates are 'YYYY-MM-DD'.
+CREATE TABLE IF NOT EXISTS ledger (id text PRIMARY KEY, org_id text NOT NULL, lot_id text NOT NULL, kind text NOT NULL, amount_cents integer NOT NULL, on_date text NOT NULL, due_on text NOT NULL, method text, reference text, note text, user_id text, created_at timestamptz NOT NULL, reverses text);
+CREATE INDEX IF NOT EXISTS ledger_lot ON ledger (lot_id);
+CREATE INDEX IF NOT EXISTS ledger_org ON ledger (org_id);

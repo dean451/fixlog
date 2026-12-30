@@ -24,6 +24,7 @@ const app = await build({ pool, uploadDir: process.env.UPLOAD_DIR ?? (DATABASE_U
   secret: COOKIE_SECRET, googleClientId: GOOGLE_CLIENT_ID, mail,
   demo: !DATABASE_URL && NODE_ENV !== 'production' }); // sample data is a demo even with Google sign-in on
 setInterval(() => app.escalate().then(ids => ids.length && app.log.warn({ ids }, 'escalated')).catch(e => app.log.error(e)), 15 * 60 * 1000);
+setInterval(() => app.billDues().catch(e => app.log.error(e)), 15 * 60 * 1000); // posts dues when a month begins
 if (mail) setInterval(() => app.sendAlerts().catch(e => app.log.error(e)), 60 * 1000);
 // Real data stays on this computer until the server is set up for the internet (NODE_ENV=production, behind https).
 // Without Google, anyone could sign in as anyone; with it, sign-ins would cross the network unencrypted.

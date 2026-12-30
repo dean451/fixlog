@@ -216,12 +216,20 @@ const SECTIONS={
  requests:['Requests',[['requests','Open'],['done','Done'],['violations','Violations'],['resales','Selling a unit']]],
  meetings:['Meetings',[['meetings','Upcoming'],['voting','Voting'],['proxies','Proxies'],['past','Past']]],
  community:['Community',[['announcements','News'],['calendar','Calendar'],['documents','Rules and documents'],['contacts','Contacts'],['directory','Directory'],['costs','Who gets paid']]],
- manage:['Manage',[['settings','Community'],['units','Units'],['rules','Voting rules'],['audit','Audit log']]]};
+ manage:['Manage',[['settings','Community'],['units','Units'],['dues','Dues'],['rules','Voting rules'],['audit','Audit log']]]};
 const section=(tab,at,action='')=>`<div class="row between"><h1>${SECTIONS[tab][0]}</h1>${action}</div>
   <nav class="subs" aria-label="${SECTIONS[tab][0]}">${SECTIONS[tab][1].map(([h,t])=>`<a href="#/${h}" ${h===at?'aria-current="page"':''}>${t}</a>`).join('')}</nav>`;
 const dollars=c=>c===null?'Not known yet':(c/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const PER={month:'a month',year:'a year',use:'each time',once:'once'};
 const price=c=>c.amount_cents===null?'Not known yet':`${dollars(c.amount_cents)} ${PER[c.period]}`;
+// Dues. A balance above zero is owed; below zero is paid ahead.
+const monthName=m=>new Date(m+'-01T12:00').toLocaleDateString([],{month:'long',year:'numeric'});
+const balance=c=>c<0?`${dollars(-c)} ahead`:dollars(c);
+const howDues=(d)=>({sqft:`$${d.rate/1e6} for each square foot`,share:'Split by ownership share',same:'The same for every unit',list:'Set for each unit'})[d.method];
+const lateTag=x=>x.overdue_cents?`<span class="tag bad">${many(x.days_late,'day')} late</span>`:'';
+// "Unit 101, 1,250": a unit, then a comma or tab, then a number.
+const pairs=(typed,like)=>typed.split('\n').map(x=>x.trim()).filter(Boolean).map((line,n)=>{const m=line.match(/^(.+?)\s*[,\t]\s*\$?(\d[\d,]*(?:\.\d+)?)$/);if(!m)throw new Error(`Line ${n+1} should look like: ${like}`);return [m[1].trim(),Number(m[2].replaceAll(',',''))]});
+let entryKey=null; // so sending a payment twice records it once
 const day=d=>new Date(d).toLocaleDateString([],{dateStyle:'medium'});
 const dataCard=all=>`<h2>${all?'Your records':'Your data'}</h2><div class="card"><p>${all?'Download everything the board can see: units, owners, requests, meetings, documents and photos. It holds private details, so keep it somewhere safe.':'Your records belong to you. Download everything Fixlog holds that you can see, including photos and documents.'}</p><div><a class="btn" href="/orgs/${ORG}/export.zip" download>Download ${all?'everything':'my data'}</a></div></div>`;
 const REPORT='<a class="btn main" href="#/new">Report a problem</a>';
@@ -371,7 +379,7 @@ const auditText=e=>{const u=e.unit??'A unit';return {
   meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',units_added:`Added ${e.title}`,unit_renamed:`Unit renamed: ${e.title}`,
   checkin:`${u} checked in${e.via==='proxy'?' by proxy':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: check-in undone`,
   proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
-  unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
+  sqft_changed:`Square footage changed for ${e.title}`,dues_set:`Dues set ${e.title}`,dues_settings:'Changed when dues are due',ledger_added:`${u}: ${e.title}`,ledger_undone:`${u}: undid a ${e.title}`,unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
   community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',phone_added:`Phone service added: ${e.title}`,phone_removed:`Phone service removed: ${e.title}`,announcement_posted:`Announced: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
   document_added:`Document added: ${e.title}`,document_removed:`Document removed: ${e.title}`,event_added:`Event added: ${e.title}`,event_removed:`Event removed: ${e.title}`,mailing_changed:`${u}: mailing address changed`,rule_added:`Rule added: ${e.title}`,rule_changed:`Rule changed: ${e.title}`,rule_removed:`Rule removed: ${e.title}`,info_added:`Information added: ${e.title}`,info_changed:`Information changed: ${e.title}`,info_removed:`Information removed: ${e.title}`,
   violation_opened:`${u}: violation opened, ${e.title}`,violation_closed:`${u}: violation ${e.outcome==='fixed'?'fixed':'withdrawn'}, ${e.title}`,violation_date_changed:`${u}: new date for ${e.title}`}[e.type]??e.type.replaceAll('_',' ')};
@@ -438,7 +446,7 @@ let newKey=null; // a phone service's key, from making it until it has been on s
 const pages={
  async home(){
   const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
-  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]}),get('progress',null)]);
+  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress,dues]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]}),get('progress',null),!member()?null:board()?api('GET',`/orgs/${ORG}/dues`):Promise.all(com.lots.map(l=>api('GET',`/units/${encodeURIComponent(l.id)}/dues`)))]);
   const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>first(a,b)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
@@ -450,6 +458,7 @@ const pages={
    board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
    board()&&stuck&&['#/requests',`${many(stuck,'request')} not finished on time`,'Finish it, or move the date and say why'],
    ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${unitName(r.address)}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
+   ...(board()?[dues.units.filter(x=>x.overdue_cents)].filter(l=>l.length).map(l=>['#/dues',`${many(l.length,'unit')} behind on dues`,`${dollars(l.reduce((s,x)=>s+x.overdue_cents,0))} overdue`]):(dues??[]).map((x,n)=>x.overdue_cents&&[`#/unit/${encodeURIComponent(com.lots[n].id)}/dues`,`Dues overdue: ${dollars(x.overdue_cents)}`,unitName(com.lots[n].address)])),
    ...violations.filter(x=>!board()&&x.mine&&x.status!=='done').map(x=>[`#/request/${x.id}`,`Violation: ${x.title}`,`Fix by ${fixBy(x)}`]),
    ...violations.filter(x=>x.unread&&(board()||!(x.mine&&x.status!=='done'))).map(x=>[`#/request/${x.id}`,`New reply: ${x.title}`,x.address]),
    ...active.filter(t=>t.unread).map(t=>[`#/request/${t.id}`,`New reply: ${t.title}`,'']),
@@ -492,13 +501,22 @@ const pages={
  // ---- a unit's own page
  async unit(id,tab){
   if(!id&&com.lots.length!==1)return `<h1>My units</h1>${com.lots.length?`<div class="units">${com.lots.map(l=>`<a href="#/unit/${encodeURIComponent(l.id)}"><b>${esc(unitName(l.address))}</b></a>`).join('')}</div>${dataCard()}`:`<p class="read">No unit is linked to ${esc(me.user.email)} yet. The board can add you under Manage, Units.</p>`}`;
-  const lot=id?decodeURIComponent(id):com.lots[0].id,[v,{violations}]=await Promise.all([api('GET',`/units/${encodeURIComponent(lot)}/home`),api('GET',`/orgs/${ORG}/violations`)]);
+  const lot=id?decodeURIComponent(id):com.lots[0].id,[v,{violations},d]=await Promise.all([api('GET',`/units/${encodeURIComponent(lot)}/home`),api('GET',`/orgs/${ORG}/violations`),api('GET',`/units/${encodeURIComponent(lot)}/dues`)]);
+  entryKey??=crypto.randomUUID();
   const u=v.unit,mine=violations.filter(x=>x.lot_id===u.id&&(v.is_owner?x.mine:true)),open=mine.filter(x=>x.status!=='done'),closed=mine.filter(x=>x.status==='done');
   const seen=p=>p.share_name?`Neighbors see ${['name',p.share_phone&&p.phone&&'phone',p.share_email&&p.email&&'email'].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' and $1')}`:'Hidden from neighbors';
   const who=p=>`<b>${esc(p.name)}</b>${p.relation?` <span class="soft">${esc(p.relation)}</span>`:''}<br><span class="soft">${[p.phone,p.email].filter(Boolean).map(esc).join(', ')||'No phone or email'}<br>${seen(p)}</span>`;
-  const tabs=[['household','Household'],['violations',`Violations${open.length?` (${open.length})`:''}`],['records','Records']],at=tabs.some(([k])=>k===tab)?tab:'household';
+  const tabs=[['household','Household'],['dues','Dues'],['violations',`Violations${open.length?` (${open.length})`:''}`],['records','Records']],at=tabs.some(([k])=>k===tab)?tab:'household';
   const back=v.is_owner?com.lots.length>1&&['#/unit','All my units']:['#/units','Back to units'];
+  const KIND={dues:'Dues',charge:'Charge',payment:'Payment',credit:'Credit',undo:'Undone'},PAID={check:'by check',cash:'in cash',bank:'by bank transfer',other:''};
   const parts={
+   dues:()=>`<div class="two"><div class="card"><p class="soft">Balance</p><p class="big">${balance(d.balance_cents)}</p>${d.overdue_cents?`<div>${lateTag(d)}</div><p class="soft">${dollars(d.overdue_cents)} of this is overdue.</p>`:`<p class="soft">Nothing overdue</p>`}</div>
+     <div class="card"><p class="soft">Monthly dues</p><p class="big">${d.monthly_cents===null?'Not set':dollars(d.monthly_cents)}</p><p class="soft">${d.monthly_cents===null?'The board has not set dues in Fixlog yet.':`${d.method==='sqft'?`${d.sqft?.toLocaleString()} sq ft. `:''}${howDues(d)}. Due on day ${d.due_day} of each month.`}</p></div></div>
+    ${d.upcoming.map(x=>`<p><b>From ${monthName(x.starts)}:</b> ${dollars(x.cents)} a month.</p>`).join('')}
+    ${d.is_board?`<details class="card"><summary>Record a payment, credit or charge</summary><form data-submit="addEntry" data-id="${esc(u.id)}"><div class="two"><label class="f">Type<select name="kind" data-change="entryKind">${options([['payment','Payment received'],['credit','Credit'],['charge','Something else they owe']],'payment')}</select></label><label class="f">Amount in dollars<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+      <label class="f">Date<input name="on" type="date" max="${d.today}" value="${d.today}" required></label><label class="f">Paid by<select name="method">${options([['check','Check'],['cash','Cash'],['bank','Bank transfer'],['other','Other']],'check')}</select></label></div>
+      <label class="f"><span>Check number or reference (optional)</span><input name="reference" maxlength="100"></label><label class="f">What it is for<input name="note" maxlength="300" placeholder="Optional for a payment"></label><p class="soft">The owners see this. Never enter a bank account number.</p><div><button class="main">Add to the ledger</button></div></form></details>`:'<p class="soft">Fixlog can\'t take payments yet, so pay the way you do today. The board records it here.</p>'}
+    <h2>History</h2><div class="card">${d.entries.length||d.carried_cents!==null?`<table><tbody>${d.entries.map(e=>`<tr><td><b>${e.kind==='dues'?`Dues for ${monthName(e.on_date.slice(0,7))}`:`${KIND[e.kind]}${e.method?` ${PAID[e.method]}`:''}`}</b>${e.undone?' <span class="tag">Undone</span>':''}<br><span class="soft">${[day(e.on_date+'T12:00'),e.reference,e.note].filter(Boolean).map(esc).join(', ')}</span>${d.is_board&&!e.undone&&!['dues','undo'].includes(e.kind)?`<br><button class="quiet" style="padding:0" data-do="undoEntry" data-id="${esc(e.id)}">Undo</button>`:''}</td><td class="reach">${e.amount_cents<0?'-':''}${dollars(Math.abs(e.amount_cents))}</td></tr>`).join('')}${d.carried_cents!==null?`<tr><td><b>Carried over from before you owned it</b></td><td class="reach">${balance(d.carried_cents)}</td></tr>`:''}</tbody></table>`:'<p>Nothing yet.</p>'}</div>`,
    household:()=>`<h2>People</h2><p class="read soft">${v.is_owner?'Who lives here, and anyone else the board should know how to reach. The board can see everyone you add. Neighbors see only what you tick.':'Only the owners can change this.'}</p>
     <div class="card">${v.people.map(p=>p.can_edit?`<details class="who-row"><summary><span class="who-is">${who(p)}</span><span class="edit">Edit</span></summary>${personForm(u.id,p)}</details>`:`<div class="who-row">${who(p)}</div>`).join('')||'<p>Nobody listed yet.</p>'}
      ${v.is_owner?`<details class="who-row"><summary><span class="edit">Add a person</span></summary>${personForm(u.id,v.people.some(p=>p.email===me.user.email)?{}:{name:me.user.name,email:me.user.email,relation:'Owner'})}</details>`:''}</div>
@@ -768,6 +786,25 @@ const pages={
    <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}">${esc(unitName(u.address))}</a><br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
      <td>${u.owners.map(esc).join('<br>')||'<span class="soft">None</span>'}<br><button class="quiet" style="padding:0" data-do="editOwners" data-id="${esc(u.id)}" data-name="${esc(unitName(u.address))}" data-owners="${esc(u.owners.join(', '))}">Edit</button></td>
      <td><input type="checkbox" style="width:22px;height:22px" aria-label="${esc(unitName(u.address))} is current on assessments" ${u.good_standing?'checked':''} data-change="standing" data-id="${esc(u.id)}"></td></tr>`).join('')}</tbody></table></div>`},
+ async dues(){
+  const d=await api('GET',`/orgs/${ORG}/dues`),behind=d.units.filter(u=>u.overdue_cents).sort((a,b)=>b.days_late-a.days_late),sum=(l,k)=>l.reduce((s,u)=>s+(u[k]??0),0);
+  const sized=d.units.filter(u=>u.sqft).length,months=[];
+  for(let [y,m]=d.first_month.split('-').map(Number),n=0;n<13;n++,m===12?(y++,m=1):m++)months.push(`${y}-${String(m).padStart(2,'0')}`);
+  return `${section('manage','dues')}
+   ${d.schedule?`<div class="two"><div class="card"><p class="soft">Due each month</p><p class="big">${dollars(d.schedule.total_cents)}</p><p class="soft">${howDues(d.schedule)}</p></div>
+    <div class="card"><p class="soft">Behind on dues</p><p class="big">${many(behind.length,'unit')}</p><p class="soft">${behind.length?`${dollars(sum(behind,'overdue_cents'))} overdue`:'Everyone is paid up'}</p></div></div>`:`<p class="read">Add each unit's square footage, then set the monthly dues. Fixlog works out what each unit owes and who is behind.</p>`}
+   ${d.upcoming.map(s=>`<p><b>From ${monthName(s.starts)}:</b> ${dollars(s.total_cents)} a month in total. ${howDues(s)}.</p>`).join('')}
+   ${d.outdated.length?`<div class="card"><p><b>Set the dues again for ${many(d.outdated.length,'unit')}.</b> ${d.outdated.slice(0,5).map(a=>esc(unitName(a))).join(', ')}${d.outdated.length>5?` and ${d.outdated.length-5} more`:''} changed size, or were added after dues were set.</p></div>`:''}
+   ${behind.length?`<h2>Behind</h2><div class="card"><table><tbody>${behind.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}/dues">${esc(unitName(u.address))}</a></td><td>${lateTag(u)}</td><td class="reach">${dollars(u.overdue_cents)}</td></tr>`).join('')}</tbody></table><p class="soft">Only the board sees this list. It does not change who can vote: set that under <a href="#/units">Units</a>.</p></div>`:''}
+   <details class="card" ${sized<d.units.length?'open':''}><summary>Square footage${sized<d.units.length?` (${sized} of ${d.units.length} units)`:''}</summary><form data-submit="sqft"><label class="f">One unit per line, then a comma and its square feet<textarea name="list" rows="8" required placeholder="Unit 101, 850"></textarea></label>
+    <p class="soft">You can paste two columns from a spreadsheet. Units you leave out stay as they are.</p><div><button class="main">Save square footage</button></div></form></details>
+   <details class="card" ${!d.schedule&&sized===d.units.length?'open':''}><summary>${d.schedule?'Change monthly dues':'Set monthly dues'}</summary><form data-submit="setDues"><label class="f">How dues are split<select name="method" data-change="duesMethod">${options([['sqft','A price for each square foot'],['share','A total, split by ownership share'],['same','The same for every unit'],['list','A list of exact amounts']],'sqft')}</select></label>
+    <label class="f"><span id="ratelabel">Dollars a month for each square foot</span><input name="rate" type="number" min="0.0001" step="any" inputmode="decimal" required></label>
+    <label class="f" hidden>One unit per line, then a comma and its monthly dues<textarea name="list" rows="8" placeholder="Unit 101, 325.50"></textarea></label>
+    <label class="f">Starting<select name="starts">${options(months.map(m=>[m,monthName(m)]),d.first_month)}</select></label>
+    <p class="soft">Your declaration decides how dues are split and how they can be raised. You see the totals before anything is saved.</p><div><button class="main">Check the totals</button></div></form></details>
+   <details class="card"><summary>When dues are due</summary><form data-submit="duesDates"><div class="two"><label class="f">Day of the month<input name="day" type="number" min="1" max="28" required value="${d.due_day}"></label><label class="f">Days late before a unit is behind<input name="grace" type="number" min="0" max="60" required value="${d.grace_days}"></label></div><div><button class="main">Save</button></div></form></details>
+   <h2>Every unit</h2><div class="card"><table><thead><tr><th>Unit</th><th class="reach">Each month</th><th class="reach">Balance</th></tr></thead><tbody>${d.units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}/dues">${esc(unitName(u.address))}</a><br><span class="soft">${u.sqft?`${u.sqft.toLocaleString()} sq ft`:'No size yet'}</span></td><td class="reach">${u.monthly_cents===null?'<span class="soft">Not set</span>':dollars(u.monthly_cents)}</td><td class="reach">${balance(u.balance_cents)}</td></tr>`).join('')}</tbody></table></div>`},
  async rules(){
   const {rules:r}=await api('GET',`/orgs/${ORG}/rules`),box=(k,t)=>`<label class="opt"><input type="checkbox" name="${k}" ${r[k]?'checked':''}><span>${t}</span></label>`;
   setTimeout(()=>{if(el('steps')&&!el('steps').children.length)r.quorum_steps.forEach(addStep)});
@@ -842,6 +879,7 @@ const actions={
  removePerson:b=>b.closest('.person').remove(),
  switchTo:async b=>{localStorage.setItem('community',b.dataset.id);location.hash='#/home';await boot()},
  dropPhone:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Its key stops working right away, so its calls no longer reach Fixlog. Requests it already filed stay.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/phone/${b.dataset.id}`);await render();toast('Removed.')},
+ undoEntry:async b=>{const v=await ask({title:'Undo this entry?',body:'Both entries stay in the history, and the owners see the reason.',input:'Why',ok:'Undo it'});if(!v)return;await api('POST',`/ledger/${encodeURIComponent(b.dataset.id)}/undo`,{reason:v});await render();toast('Undone.')},
  remove:async b=>{if(!await ask({title:`Remove "${b.dataset.name}"?`,body:'Nobody will see it any more. The audit log keeps a record that it was here.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/${b.dataset.what}/${b.dataset.id}`);await render();toast('Removed.')},
  openFromDesk:async()=>{await api('POST',`/meetings/${route()[1]}/open`);await render()},
  deskUndo:async b=>{if(!await ask({title:b.dataset.ask,body:'This is recorded in the audit log.',ok:'Yes'}))return;await api('POST',`/meetings/${b.dataset.id}/desk/${b.dataset.what}`,{lot_id:b.dataset.key});await render();toast('Done.')},
@@ -926,6 +964,13 @@ const submits={
    instructions:scope==='full'?instructions():{}});await render();toast('Paper proxy saved.')},
  shares:async f=>{const units=f.list.value.split('\n').map(x=>x.trim()).filter(Boolean).map((line,n)=>{const m=line.match(/^(.+?)[,\t]\s*([\d.]+)\s*%?$/);if(!m)throw new Error(`Line ${n+1} should look like: Unit 101, 0.9615`);return {address:m[1].trim(),share_pct:Number(m[2])}});
   const r=await api('PUT',`/orgs/${ORG}/units`,{units});await render();toast(`Shares saved for ${r.updated+r.added} units.`)},
+ sqft:async f=>{const r=await api('PUT',`/orgs/${ORG}/sqft`,{units:pairs(f.list.value,'Unit 101, 850').map(([address,sqft])=>({address,sqft}))});await render();toast(`Saved for ${many(r.updated,'unit')}. Dues stay the same until you set them.`)},
+ setDues:async f=>{const list=f.method.value==='list',body={method:f.method.value,starts:f.starts.value,...(list?{units:pairs(f.list.value,'Unit 101, 325.50').map(([address,amount])=>({address,amount}))}:{rate:Number(f.rate.value)})};
+  const r=await api('POST',`/orgs/${ORG}/dues`,{...body,preview:true});
+  if(!await ask({title:`Set dues from ${monthName(r.starts)}?`,body:`${many(r.units,'unit')} would pay ${r.lowest_cents===r.highest_cents?dollars(r.lowest_cents):`${dollars(r.lowest_cents)} to ${dollars(r.highest_cents)}`} each month, ${dollars(r.total_cents)} in total.${r.total_now_cents===null?'':` The total now is ${dollars(r.total_now_cents)}.`} Owners will see it.`,ok:'Set dues'}))return;
+  await api('POST',`/orgs/${ORG}/dues`,body);await render();toast('Dues are set.')},
+ duesDates:async f=>{await api('PATCH',`/orgs/${ORG}/dues`,{due_day:Number(f.day.value),grace_days:Number(f.grace.value)});await render();toast('Saved. A new due day starts with the next month billed.')},
+ addEntry:async f=>{await api('POST',`/units/${encodeURIComponent(f.dataset.id)}/ledger`,{kind:f.kind.value,amount:Number(f.amount.value),on:f.on.value,method:f.method.value,reference:f.reference.value,note:f.note.value,client_id:entryKey});entryKey=null;await render();toast('Added.')},
  rules:async f=>{await api('PATCH',`/orgs/${ORG}/rules`,{quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),online_voting:document.querySelector('input[name=online_voting]:checked').value,proxy_months:Number(f.proxy_months.value),
   ...Object.fromEntries(['quorum_strict','proxies_before_start','require_current'].map(k=>[k,f[k].checked]))});toast('Rules saved.')},
 };
@@ -937,6 +982,8 @@ const changes={
  deskWho:r=>{const n=r.form.querySelector('[name=name]');n.value=r.dataset.name},
  scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
  alerts:async c=>{try{await api('PUT','/alerts',{on:c.checked});toast(c.checked?'Email alerts are on.':'Email alerts are off.')}catch(e){c.checked=!c.checked;throw e}},
+ duesMethod:c=>{const list=c.value==='list',{rate,list:box}=fields(c.form);el('ratelabel').textContent={sqft:'Dollars a month for each square foot',share:'Total dollars a month for all units',same:'Dollars a month for each unit'}[c.value]??'';rate.closest('label').hidden=list;rate.required=!list;box.closest('label').hidden=!list;box.required=list},
+ entryKind:c=>{const pay=c.value==='payment',{method,reference,note}=fields(c.form);method.closest('label').hidden=!pay;reference.closest('label').hidden=!pay;note.required=!pay;note.placeholder=pay?'Optional for a payment':c.value==='charge'?'Owed from before Fixlog':'Why they get it'},
  standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
  setUrgent:async c=>{try{await api('PATCH','/tickets/'+c.dataset.id,{urgent:c.checked});toast('Saved.')}finally{await render()}},
  setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
@@ -978,6 +1025,7 @@ const ICONS={
  directory:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/>',
  costs:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
  settings:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+ dues:'<rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/>',
  units:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',
  rules:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
  audit:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
@@ -988,9 +1036,9 @@ const TABS=[
  ['meetings','Meetings','<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',['meetings','voting','proxies','past','meeting','new-meeting','sign','proxy','desk','deskunit']],
  ['announcements','Community','<path d="M5 20V6l7-3v17M12 9h7v11M3 20h18M8 9v0M8 13v0M15.500 13v0M15.500 16v0"/>',['announcements','new-announcement','documents','calendar','new-event','contacts','directory','edit-rule','edit-info','costs','edit-cost']],
  ['unit','My unit','<path d="M6 21V4h12v17M3 21h18M14 12v1"/>',['unit']],
- ['settings','Manage','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',['settings','units','rules','audit','unit']]];
+ ['settings','Manage','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',['settings','units','dues','rules','audit','unit']]];
 // Pages that only make sense for the board, and pages that work in both views (so switching can stay on them).
-const BOARD_ONLY=['settings','units','rules','audit','new-meeting','new-announcement','new-event','edit-rule','edit-info','new-violation','desk','deskunit','edit-cost'];
+const BOARD_ONLY=['settings','units','dues','rules','audit','new-meeting','new-announcement','new-event','edit-rule','edit-info','new-violation','desk','deskunit','edit-cost'];
 const BOTH=['home','requests','done','violations','meetings','voting','proxies','past','meeting','announcements','documents','calendar','contacts','directory','communities','costs','resales'];
 const myTabs=()=>!com?[]:TABS.filter(t=>t[0]==='settings'?board():t[0]==='unit'?member()&&!board():member()||['home','meetings'].includes(t[0]));
 /* ---------- side menu ---------- */
