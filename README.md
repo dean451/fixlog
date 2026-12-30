@@ -120,7 +120,7 @@ Fixlog exists to lower what owners pay. It has no fees for members, and nothing 
 ## Running a meeting
 - **Voting rules** (Manage > Voting rules): quorum, proxy deadline, who can vote, and online voting off/trial/binding. Locked while a meeting is open.
 - **Units and owners** (Manage > Units): add or rename units, ownership shares, owner emails, and who is current on assessments.
-- **Calendar** (Meetings > Upcoming): a month at a time, with the days of meetings filled in. Tap one to open the meeting.
+- **Calendar** (Meetings > Upcoming, and Community > Calendar): a month at a time, with the days of meetings filled in. The one under Community shows other events too. Tap a meeting to open it.
 - **Voting** (Meetings > Voting): everything to vote on now, coming up, and decided.
 - **Proxies** (Meetings > Proxies): owners sign online. Paper ones are entered on the sign-in sheet.
 - **Sign-in sheet** (open the meeting > Sign-in sheet, board only): works like the paper one at the door. The board signs in each unit as people arrive, and anyone joining by phone or video from the call. Tick several units to sign them in together. Owners can't sign themselves in. It counts units rather than heads, says who came by proxy, and prints for the minutes, or blank before the meeting. Paper proxies and paper ballots are entered here too, and mistakes undone. Every entry records which board member made it. Keep the paper originals.
