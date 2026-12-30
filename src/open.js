@@ -228,6 +228,12 @@ Fingerprint ${html(hash)}</small></p></html>`;
       yield { name: 'units.csv', text: csv(['unit', 'share_percent', 'owners', 'current_on_dues', 'mailing_address'], homes.map(h => ({ unit: h.unit.address, share_percent: h.unit.share_pct, owners: h.owners.join('; '), current_on_dues: h.unit.good_standing, mailing_address: h.unit.mailing }))) };
       yield { name: 'people.csv', text: csv(['unit', 'name', 'relation', 'phone', 'email'], homes.flatMap(h => h.people.map(p => ({ ...p, unit: h.unit.address })))) };
 
+      const accounts = [];
+      for (const h of homes) { const d = await get(`/units/${encodeURIComponent(h.unit.id)}/dues`); if (d) accounts.push({ unit: h.unit.address, ...d }); }
+      yield json('dues', accounts);
+      yield { name: 'dues.csv', text: csv(['unit', 'square_feet', 'monthly_dues', 'balance', 'overdue', 'days_late'], accounts.map(a => ({ unit: a.unit, square_feet: a.sqft, monthly_dues: a.monthly_cents === null ? '' : a.monthly_cents / 100, balance: a.balance_cents / 100, overdue: a.overdue_cents / 100, days_late: a.days_late }))) };
+      yield { name: 'ledger.csv', text: csv(['unit', 'date', 'type', 'amount', 'paid_by', 'reference', 'note', 'undone'], accounts.flatMap(a => a.entries.map(e => ({ unit: a.unit, date: e.on_date, type: e.kind, amount: e.amount_cents / 100, paid_by: e.method, reference: e.reference, note: e.note, undone: e.undone })))) };
+
       const threads = [];
       for (const t of [...(await at('tickets')).tickets, ...(await at('violations')).violations]) { const v = await get(`/tickets/${t.id}`); if (v) threads.push(v); }
       yield json('requests-and-violations', threads);

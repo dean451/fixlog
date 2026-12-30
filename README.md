@@ -17,7 +17,8 @@ It can't replace a management company on its own yet:
 | --- | --- |
 | Requests with reply and finish deadlines, email alerts, and a community-wide count of open and overdue ones | A named person responsible, a public list of problems and their status |
 | Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
-| Documents, rules, violation records, resale packets | Money: dues, bills, budgets and bank reconciliation |
+| Documents, rules, violation records, resale packets | Bills, budgets and bank reconciliation |
+| Dues by square footage, each unit's balance, and who is behind | Paying dues by bank transfer, on autopay |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
 
 Until those exist, an association still needs a bookkeeper and an attorney.
@@ -25,6 +26,11 @@ Until those exist, an association still needs a bookkeeper and an attorney.
 ## Try it
     npm install && npm start      # http://localhost:3000
 That starts a demo that resets on every restart. `npm run demo` always starts it, on http://localhost:3001.
+
+## Update
+    npm run update      # gets the latest code, installs what it needs, and restarts Fixlog
+
+It stops the Fixlog already running from this folder, wherever its terminal is, and starts the new one in yours. If the download fails, the old one keeps running.
 
 ## Permanent database
 With OrbStack or Docker Desktop open:
@@ -90,6 +96,20 @@ When you update an existing database, open requests get a finish date counted fr
 - **Rules and documents** (Community): the board writes short rules and information pages. One search covers those and document titles, but not the text inside files.
 - **Violations** (Requests): the board opens one about a unit, and its owners can reply with photos. Owners never see the report behind it or who sent it, though the board does. When every owner of a unit is replaced, the new ones start without the old contacts and violations.
 A violation here is a record and a conversation. It is not legal notice and issues no fines: have an attorney set the notice and hearing steps first.
+
+## Dues
+Set these up under Manage > Dues:
+1. **Square footage:** paste a list of units and sizes.
+2. **Monthly dues:** a price for each square foot, a total split by ownership share, the same for everyone, or a list of exact amounts. Fixlog shows the totals before anything is saved. LEGAL: your declaration decides which one is right, and how dues may be raised.
+3. **What units already owe:** open the unit, then Dues, and add a charge with the date it was due.
+
+- Dues are posted on the first of each month. A change starts with a month that hasn't been billed, and owners see it coming.
+- The board records checks and other payments by hand. Payments cover the oldest charge first.
+- A unit counts as behind 10 days after dues are due, unless changed. Owners see only their own balance, and only the board sees who is behind.
+- Nothing in the ledger can be edited or deleted. A bounced check is undone with a second entry, and both stay.
+- Being behind here does not change who can vote. The board still sets that under Manage > Units.
+
+Fixlog can't collect money yet. [docs/payments.md](docs/payments.md) has the plan for bank payments.
 
 ## Costs down, records open
 Fixlog exists to lower what owners pay. It has no fees for members, and nothing here should add one.
