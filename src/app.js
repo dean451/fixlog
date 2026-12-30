@@ -31,6 +31,8 @@ import { registerGov } from './gov.js';
 import { registerCommunity } from './community.js';
 import { registerHomes } from './homes.js';
 import { registerOpen } from './open.js';
+import { registerMail } from './mail.js';
+import { registerIntake } from './intake.js';
 
 // Fingerprint of the server's code on disk.
 function codeVersion(dir) {
@@ -40,7 +42,7 @@ function codeVersion(dir) {
 }
 
 export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId, maxFile = MAX_FILE, codeDir = import.meta.dirname, openSignup = process.env.OPEN_SIGNUP === '1',
-  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle,
+  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle, mail = null,
   secureCookies = process.env.NODE_ENV === 'production' }) { // production is behind https, so the sign-in must never travel without it
   const running = codeVersion(codeDir);
   const app = Fastify({ logger });
@@ -64,6 +66,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const held = await rows('SELECT p.expires_at FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.proxy_email=$2 AND p.revoked=false', [orgId, u.email]);
     return held.some(p => new Date(p.expires_at) > Date.now()) ? 'proxy' : null;
   }
+  const alert = registerMail(app, { pool, me: (req) => me(req), roleIn, mail });
   // Board members have two jobs, and pick which one they are doing. In resident view the server treats them as an ordinary
   // owner, so they see exactly what their neighbors would. The cookie can only take access away, never add it.
   const asResident = (req, role) => role === 'board' && req.cookies.view === 'resident' ? 'owner' : role;
@@ -212,6 +215,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
       [id, org.id, b.title, b.description ?? null, name, contact, channel,
        due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString()]);
     await log(id, 'created', `via ${channel}`);
+    await alert(id, 'board', TOPICS.includes(category) ? 'New question or report' : 'New request', u.id);
     return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), fix_by: fixBy.toISOString(), attachments: 0 } });
   });
 
@@ -259,6 +263,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
       await pool.query("UPDATE tickets SET status='acknowledged' WHERE id=$1", [t.id]);
       await log(t.id, 'status_changed', 'submitted -> acknowledged');
     }
+    if (!internal) await (u.role === 'board' ? alert(t.id, 'owner', 'The board replied', u.id) : alert(t.id, 'board', 'New message', u.id));
     return reply.code(201).send({ id: rows[0].id });
   });
   app.post('/tickets/:id/read', {
@@ -337,20 +342,26 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 
   app.patch('/tickets/:id', {
-    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 } } } },
+    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 }, urgent: { type: 'boolean' } } } },
   }, async (req, reply) => {
     const { u, t } = await ticketFor(req, reply); if (!t) return;
     if (u.role !== 'board') return reply.code(403).send({ error: 'board only' });
-    const { status, owner } = req.body;
+    const { status, owner, urgent } = req.body;
     if (t.kind === 'violation') return reply.code(409).send({ error: 'a violation is closed from its own page' });
     if (status && status !== t.status) {
       await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, req.params.id]);
       if (t.status === 'done') await keepFixBy(t);
       await log(req.params.id, 'status_changed', `${t.status} -> ${status}`);
+      const news = { scheduled: 'Scheduled', done: `Marked done (not fixed? You can reopen it for ${REOPEN_DAYS} days)` }[status];
+      if (news) await alert(t.id, 'owner', news, u.id);
     }
     if (owner !== undefined && owner !== t.owner) {
       await pool.query('UPDATE tickets SET owner=$1 WHERE id=$2', [owner, req.params.id]);
       await log(req.params.id, 'owner_assigned', owner);
+    }
+    if (urgent !== undefined && urgent !== t.urgent) {
+      await pool.query('UPDATE tickets SET urgent=$1 WHERE id=$2', [urgent, t.id]);
+      await log(t.id, 'urgent_changed', urgent ? 'yes' : 'no');
     }
     return (await pool.query('SELECT * FROM tickets WHERE id=$1', [req.params.id])).rows[0];
   });
@@ -370,6 +381,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     if (from === fix_by) return no(400, 'that is already the date');
     await pool.query('UPDATE tickets SET fix_by=$1, fix_escalated_at=NULL WHERE id=$2', [d.toISOString(), t.id]);
     await log(t.id, 'finish_date_moved', `${from} -> ${fix_by}: ${reason.trim()}`);
+    await alert(t.id, 'owner', `Finish date moved to ${fix_by}`, u.id);
     return { ok: true };
   });
 
@@ -389,6 +401,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     await keepFixBy(t);
     await log(t.id, 'reopened');
     await pool.query('INSERT INTO messages (ticket_id, user_id, body) VALUES ($1,$2,$3)', [t.id, u.id, reason.trim()]);
+    await alert(t.id, 'board', 'Reopened', u.id);
     return { ok: true };
   });
 
@@ -399,18 +412,21 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     for (const { id } of rows) {
       await pool.query('UPDATE tickets SET escalated_at=$1 WHERE id=$2', [now.toISOString(), id]);
       await log(id, 'escalated', 'no reply by the deadline');
+      await alert(id, 'board', 'Overdue, no reply yet');
     }
     const { rows: unfinished } = await pool.query(
       `SELECT id FROM tickets WHERE kind='request' AND status<>'done' AND fix_escalated_at IS NULL AND fix_by < $1`, [new Date(now - SLACK).toISOString()]);
     for (const { id } of unfinished) {
       await pool.query('UPDATE tickets SET fix_escalated_at=$1 WHERE id=$2', [now.toISOString(), id]);
       await log(id, 'escalated', 'not finished by the date');
+      await alert(id, 'board', 'Overdue, not finished on time');
     }
     return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
+  await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;
