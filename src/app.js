@@ -16,6 +16,7 @@ const CATEGORIES = {
   trades: ['Repair', 'Quote', 'Other'],
 };
 const categoriesFor = (org) => org.categories ? JSON.parse(org.categories) : CATEGORIES[org.kind] ?? ['Other'];
+const typesFor = (org) => [...new Set([...categoriesFor(org), 'Other'])]; // owners aren't asked for a type, so a report starts as Other and the board sorts it
 // Questions to the board travel the same road as repairs, so they get a receipt, a deadline and a conversation too.
 const REPORT = 'Report a rule violation';
 const TOPICS = ['Account or balance', 'Documents', 'Rules', REPORT, 'Approval for a change to my home', 'Meetings and voting', 'Feedback', 'Something else'];
@@ -194,7 +195,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const b = { ...req.body, title: req.body.title.trim() };
     if (!b.title) return reply.code(400).send({ error: 'title is required' });
     const category = b.category ?? 'Other';
-    if (![...categoriesFor(org), ...TOPICS].includes(category)) return reply.code(400).send({ error: 'unknown category' });
+    if (b.category !== undefined && ![...categoriesFor(org), ...TOPICS].includes(category)) return reply.code(400).send({ error: 'unknown category' });
     const board = u.role === 'board';
     if (b.lot_id) {
       const lot = (await pool.query('SELECT * FROM lots WHERE id=$1 AND org_id=$2', [b.lot_id, org.id])).rows[0];
@@ -288,6 +289,8 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const { handover_at, report_id, ...ticket } = t;
     if (board) {
       ticket.report_id = report_id;
+      if (t.kind === 'request' && !TOPICS.includes(t.category)) ticket.types = [...new Set([...typesFor(await getOrg(t.org_id)), t.category])];
+      if (!t.on_behalf) ticket.from_units = (await rows('SELECT l.address FROM lots l JOIN lot_owners o ON o.lot_id=l.id JOIN users w ON w.email=o.email WHERE l.org_id=$1 AND w.id=$2 ORDER BY l.address', [t.org_id, t.user_id])).map(r => r.address);
       ticket.led_to = (await rows('SELECT id FROM tickets WHERE report_id=$1', [t.id]))[0]?.id ?? null;
     }
     if (t.about_lot_id) ticket.about_address = (await rows('SELECT address FROM lots WHERE id=$1', [t.about_lot_id]))[0]?.address;
@@ -344,12 +347,13 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 
   app.patch('/tickets/:id', {
-    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 }, urgent: { type: 'boolean' } } } },
+    schema: { body: { type: 'object', properties: { status: { type: 'string', enum: STATUSES }, owner: { type: 'string', maxLength: 200 }, urgent: { type: 'boolean' }, category: { type: 'string' } } } },
   }, async (req, reply) => {
     const { u, t } = await ticketFor(req, reply); if (!t) return;
     if (u.role !== 'board') return reply.code(403).send({ error: 'board only' });
-    const { status, owner, urgent } = req.body;
+    const { status, owner, urgent, category } = req.body;
     if (t.kind === 'violation') return reply.code(409).send({ error: 'a violation is closed from its own page' });
+    if (category !== undefined && !(TOPICS.includes(t.category) ? [t.category] : typesFor(await getOrg(t.org_id))).includes(category)) return reply.code(400).send({ error: 'unknown category' });
     if (status && status !== t.status) {
       await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, req.params.id]);
       if (t.status === 'done') await keepFixBy(t);
@@ -360,6 +364,10 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     if (owner !== undefined && owner !== t.owner) {
       await pool.query('UPDATE tickets SET owner=$1 WHERE id=$2', [owner, req.params.id]);
       await log(req.params.id, 'owner_assigned', owner);
+    }
+    if (category !== undefined && category !== t.category) {
+      await pool.query('UPDATE tickets SET category=$1 WHERE id=$2', [category, t.id]);
+      await log(t.id, 'type_changed', category);
     }
     if (urgent !== undefined && urgent !== t.urgent) {
       await pool.query('UPDATE tickets SET urgent=$1 WHERE id=$2', [urgent, t.id]);

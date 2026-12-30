@@ -80,6 +80,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink)}details[open]>summary{ma
 @keyframes ripple{0%{opacity:.8;transform:scale(1)}45%,100%{opacity:0;transform:scale(1.12,1.45)}}
 
 @media(prefers-reduced-motion:reduce){.call svg,.call::after,.call:is(:hover,:focus-visible) svg,.call:is(:hover,:focus-visible)::after{animation:none}#tip{animation:none}}
+p:empty{display:none}.pickfile{position:relative}.pickfile input{position:absolute;inset:0;opacity:0;padding:0;cursor:pointer}.pickfile:focus-within{outline:3px solid #58a9b0;outline-offset:2px}
 /* month view of meetings */
 .month{gap:16px}.month h2{font-size:1.4rem}.month table{table-layout:fixed;border-collapse:separate;border-spacing:6px}.month th{padding:0 0 4px;border:0;text-align:center}
 .month td{height:104px;padding:8px;border:1px solid var(--line);border-radius:12px;background:#fff}.month td.out{background:none;border-color:transparent}
@@ -198,11 +199,11 @@ const progressCard=p=>`<h2>How requests are going</h2><div class="card">${p.open
    <details><summary>By type</summary><table><thead><tr><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Overdue</th></tr></thead><tbody>${p.types.map(t=>`<tr><td>${esc(t.type)}</td><td>${t.open}</td><td>${t.overdue}</td></tr>`).join('')}</tbody></table></details>`:'<p>No open requests.</p>'}
    <p class="soft">${p.done_30_days} finished in the last 30 days. This covers the whole community, and every owner sees the same numbers. It never shows who reported something.</p></div>`;
 const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
-const place=t=>t.lot_address?esc(unitName(t.lot_address)):'Common area';
+const place=t=>[t.lot_address&&unitName(t.lot_address),t.category!=='Other'&&t.category].filter(Boolean).map(esc).join(', ')||(board()?'No type yet':'');
 const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
   return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
 const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${urgentTag(t)}${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
-  <p class="soft">${t.category===RULE_REPORT?'':`${place(t)}, `}${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
+  <p class="soft">${place(t)}${who?`${place(t)?', ':''}from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
 const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
 function quorumView(q){
   const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}%`;
@@ -411,7 +412,7 @@ const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short
 const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
 // Messages, photos and status changes in one time-ordered conversation.
 function thread(v){
-  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',urgent_changed:'Urgent',reopened:'Reopened'};
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',urgent_changed:'Urgent',type_changed:'Type',reopened:'Reopened'};
   const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.type==='finish_date_moved'?e.detail.replace(/^(\S+) -> (\S+): /,(_,a,b)=>`${dated(a)} to ${dated(b)}. `):e.detail;
   const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${x.author_role==='board'?', board':''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
   const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
@@ -443,17 +444,18 @@ setInterval(async()=>{const [p,id]=route();if(!me||p!=='desk'||document.hidden)r
 const FOLDERS=['Governing documents','Rules','Meeting minutes','Budgets and financials','Insurance','Forms'];
 function addPerson(p={}){el('people').insertAdjacentHTML('beforeend',`<div class="card person"><div class="two"><label class="f">Name<input data-k="name" maxlength="100" required value="${esc(p.name)}"></label><label class="f">Role<input data-k="role" maxlength="200" value="${esc(p.role)}"></label><label class="f">Phone<input data-k="phone" type="tel" maxlength="200" value="${esc(p.phone)}"></label><label class="f">Email<input data-k="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div><div><button type="button" class="quiet" data-do="removePerson">Remove</button></div></div>`)}
 // A question to the board is a request too: same receipt, same deadline, same conversation.
+const REPORT_MAX=140; // a problem report is one or two lines, never a letter
 async function requestForm(ask){
   ticketKey=newId();
   const log=board()&&!ask,[{categories,topics},{info},{units}]=await Promise.all([api('GET',`/orgs/${ORG}/categories`),api('GET',`/orgs/${ORG}/community`),log?api('GET',`/orgs/${ORG}/addresses`):{units:com.lots}]);
   return `<h1>${ask?'Ask the board a question':log?'Log a request':'Report a problem'}</h1>${log?'<p class="read">For problems people call, email or tell you about.</p>':''}${!ask&&!log&&info.emergency?`<p class="read">For an emergency, call <a href="tel:${esc(info.emergency.replace(/[^\d+]/g,''))}">${esc(info.emergency)}</a>.</p>`:''}<form class="card" data-submit="createTicket">
-   <label class="f">${ask?'Your question, in one line':"What's broken?"}<input name="title" required maxlength="200" ${ask?'':'placeholder="Hose bib by the garage leaks"'}></label>
-   ${ask?'':`<label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>`}
-   <div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,unitName(l.address)]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
-   <label class="f">${ask?'Topic':'Type'}<select name="category">${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
+   ${ask?'<label class="f">Your question, in one line<input name="title" required maxlength="200"></label>'
+    :`<label class="f">What needs attention, and where?<textarea name="title" rows="2" required maxlength="${REPORT_MAX}" data-input="left" aria-describedby="left" placeholder="Water leaking under the kitchen sink"></textarea></label>
+   <div class="row between"><label class="btn pickfile"><span>Add a photo</span><input name="files" type="file" accept="image/*,video/*" multiple data-change="picked"></label><span class="soft" id="left">${REPORT_MAX} characters left</span></div>`}
+   ${ask||log?`<div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,unitName(l.address)]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
+   <label class="f">${ask?'Topic':'Type'}<select name="category">${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`:''}
    ${log?'<div class="two"><label class="f">Who reported it (optional)<input name="who" maxlength="200" autocomplete="off"></label><label class="f">Their phone or email (optional)<input name="reach" maxlength="200" autocomplete="off"></label></div><p class="soft">Only the board sees this request, so tell them yourself when it is done.</p>':''}
-   <label class="f">Details (optional)<textarea name="description" rows="4" maxlength="5000"></textarea></label>
-   ${ask?`<label class="f">Attachments (optional)<input name="files" type="file" multiple></label><p class="soft">Only you and the board can see this. Is it about someone breaking a rule? <a href="#/report-rule">Report it here</a>.</p>`:''}
+   ${ask?`<label class="f">Details (optional)<textarea name="description" rows="4" maxlength="1000"></textarea></label><label class="f">Attachments (optional)<input name="files" type="file" multiple></label><p class="soft">Only you and the board can see this. Is it about someone breaking a rule? <a href="#/report-rule">Report it here</a>.</p>`:''}
    <div><button class="main">${ask?'Send question':'Send request'}</button></div></form>`}
 const requestButtons=()=>board()?'<a class="btn main" href="#/new">Log a request</a>':`<div class="row">${ASK}${REPORT}</div>`;
 async function requestList(done){
@@ -673,16 +675,16 @@ const pages={
  async request(id){
   const v=await api('GET','/tickets/'+id),t=v.ticket,left=unsent.get(id)??[],breach=t.kind==='violation';
   markRead(id,v);
-  const facts=breach?`<div id="track">${violationTag(t)}</div><p>${place(t)}, ${esc(t.category)}</p><h2>What needs to happen</h2><p class="pre">${esc(t.description)}</p>${t.rule_text?`<h2>The rule</h2><p class="pre">${esc(t.rule_text)}</p>`:''}
+  const facts=breach?`<div id="track">${violationTag(t)}</div><p>${place(t)}</p><h2>What needs to happen</h2><p class="pre">${esc(t.description)}</p>${t.rule_text?`<h2>The rule</h2><p class="pre">${esc(t.rule_text)}</p>`:''}
     <p class="soft">Opened by the board on ${when(t.created_at)}. ${board()?"The unit's owners see this page, except for board-only notes.":'If you fixed it or think this is a mistake, say so below and add a photo.'}</p>
     ${board()?`${t.report_id?`<p><a href="#/request/${t.report_id}">See the report that led to this</a> <span class="soft">(board only)</span></p>`:''}${t.status==='done'?'':`<div class="row"><button class="main" data-do="closeViolation" data-id="${t.id}" data-outcome="fixed">Mark as fixed</button><button data-do="moveFixBy" data-id="${t.id}" data-now="${fixDay(t)}">Change the date</button><button class="quiet" data-do="closeViolation" data-id="${t.id}" data-outcome="withdrawn">Withdraw it</button></div>`}`:''}`
    :null;
   return `<div>${breach?'<a href="#/violations">Back to violations</a>':'<a href="#/requests">Back to requests</a>'}</div><div class="row between"><h1>${esc(t.title)}</h1><span class="row">${urgentTag(t)}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
    ${left.length?`<div class="card" role="alert"><h2>${left.length} file${left.length>1?'s have':' has'} not arrived</h2><ul class="log">${left.map(x=>`<li>${esc(x.file.name)} <span class="soft">${esc(x.why)}</span></li>`).join('')}</ul>
      <p class="soft">Keep this page open until they are sent.</p><div class="row"><button class="main" data-do="resend" data-id="${esc(id)}">Try again</button><button data-do="dropFiles" data-id="${esc(id)}">Remove them</button></div></div>`:''}
-   <div class="card">${facts??`<div id="track">${track(t)}</div><p>${t.category===RULE_REPORT?`About ${esc(t.about_address??'an unnamed unit')}${t.rule_title?`: ${esc(t.rule_title)}`:''}`:`${place(t)}, ${esc(t.category)}`}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
-    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.${t.intake_key?' Taken by phone. Nobody checked who the caller was.':''}</p>
-    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.status==='done'?'':`<label class="check"><input type="checkbox" data-change="setUrgent" data-id="${t.id}" ${t.urgent?'checked':''}> Urgent</label>`}${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
+   <div class="card">${facts??`<div id="track">${track(t)}</div><p>${t.category===RULE_REPORT?`About ${esc(t.about_address??'an unnamed unit')}${t.rule_title?`: ${esc(t.rule_title)}`:''}`:`${place(t)}`}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
+    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}${t.from_units?.length?`, ${t.from_units.map(unitName).map(esc).join(', ')}`:''}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.${t.intake_key?' Taken by phone. Nobody checked who the caller was.':''}</p>
+    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.types?`<label class="f">Type<select data-change="setType" data-id="${t.id}">${t.types.map(c=>`<option ${c===t.category?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`:''}${t.status==='done'?'':`<label class="check"><input type="checkbox" data-change="setUrgent" data-id="${t.id}" ${t.urgent?'checked':''}> Urgent</label>`}${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
    ${breach?'':t.status!=='done'?(board()?`<details class="card"><summary>Move the finish date</summary><form data-submit="moveFinish" data-id="${t.id}"><p class="soft">The person who reported it sees the old date, the new one and your reason.</p>
      <label class="f">New date<input name="date" type="date" required value="${t.fix_by.slice(0,10)}" style="max-width:12em"></label><label class="f">Why is it moving?<input name="reason" required maxlength="500" placeholder="The part is on order"></label><div><button class="main">Save date</button></div></form></details>`:'')
     :t.done_at&&Date.now()-new Date(t.done_at)>30*864e5?'':`<details class="card"><summary>Not fixed? Reopen it</summary><form data-submit="reopen" data-id="${t.id}"><label class="f">What is still wrong?<textarea name="reason" rows="3" required maxlength="5000"></textarea></label><div><button class="main">Reopen request</button></div><p class="soft">It goes back to the board and keeps its finish date.</p></form></details>`}
@@ -965,7 +967,7 @@ const submits={
  createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
   const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
   try{say('Sending');
-   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value,description:f.description.value,category:f.category.value,lot_id:f.lot.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
+   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value.replace(/\s+/g,' '),description:f.description?.value,category:f.category?.value,lot_id:f.lot?.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
    // The request is saved from here on. Files that fail are kept on its page, so nobody files it twice.
    const failed=await upload(receipt.ticket_id,files,false,say);
    location.hash='#/request/'+receipt.ticket_id;
@@ -1018,6 +1020,8 @@ const changes={
  duesMethod:c=>{const list=c.value==='list',{rate,list:box}=fields(c.form);el('ratelabel').textContent={sqft:'Dollars a month for each square foot',share:'Total dollars a month for all units',same:'Dollars a month for each unit'}[c.value]??'';rate.closest('label').hidden=list;rate.required=!list;box.closest('label').hidden=!list;box.required=list},
  entryKind:c=>{const pay=c.value==='payment',{method,reference,note}=fields(c.form);method.closest('label').hidden=!pay;reference.closest('label').hidden=!pay;note.required=!pay;note.placeholder=pay?'Optional for a payment':c.value==='charge'?'Owed from before Fixlog':'Why they get it'},
  standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
+ picked:c=>{const n=c.files.length;c.previousElementSibling.textContent=n?`${many(n,'file')} added`:'Add a photo'},
+ setType:async c=>{try{await api('PATCH','/tickets/'+c.dataset.id,{category:c.value});toast('Saved.')}finally{await render()}},
  setUrgent:async c=>{try{await api('PATCH','/tickets/'+c.dataset.id,{urgent:c.checked});toast('Saved.')}finally{await render()}},
  setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
 // A form field named "title" or "files" shadows form.title, so handlers get the named fields plus the form's dataset.
@@ -1025,7 +1029,7 @@ const fields=f=>Object.assign(Object.fromEntries([...f.elements].filter(x=>x.nam
 async function busy(btn,fn){if(btn)btn.disabled=true;try{await fn()}catch(e){fail(e)}finally{if(btn)btn.disabled=false}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b?.tagName==='A')e.preventDefault();if(b?.dataset.do==='pick')return pick(b);if(b)busy(b,()=>actions[b.dataset.do](b))});
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-submit]');if(f){e.preventDefault();busy(e.submitter,()=>submits[f.dataset.submit](fields(f)))}});
-document.addEventListener('input',e=>{if(e.target.dataset.input==='find'){deskFind=e.target.value;filterDesk()}else if(e.target.dataset.input==='library')filterLibrary(e.target.value)});
+document.addEventListener('input',e=>{if(e.target.dataset.input==='find'){deskFind=e.target.value;filterDesk()}else if(e.target.dataset.input==='left'){const n=e.target.maxLength-e.target.value.length;el('left').textContent=`${many(n,'character')} left`}else if(e.target.dataset.input==='library')filterLibrary(e.target.value)});
 document.addEventListener('change',e=>{const s=e.target.closest('[data-change]');if(s)busy(s,()=>changes[s.dataset.change](s))});
 
 /* ---------- tooltips ---------- */
