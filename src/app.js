@@ -40,7 +40,8 @@ function codeVersion(dir) {
 }
 
 export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId, maxFile = MAX_FILE, codeDir = import.meta.dirname, openSignup = process.env.OPEN_SIGNUP === '1',
-  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle }) {
+  demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle,
+  secureCookies = process.env.NODE_ENV === 'production' }) { // production is behind https, so the sign-in must never travel without it
   const running = codeVersion(codeDir);
   const app = Fastify({ logger });
   await app.register(multipart, { limits: { fileSize: maxFile, files: 10 } });
@@ -408,7 +409,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
-  const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle });
+  const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerHomes(app, { pool, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });

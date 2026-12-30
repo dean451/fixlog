@@ -68,3 +68,18 @@ test('Google sign-in matches people by verified email and refuses the rest', asy
   assert.equal((await app.inject({ method: 'POST', url: '/auth/dev', payload: { email: 'ann@x.com' } })).statusCode, 404);
   assert.equal((await app.inject({ url: '/' })).headers['cross-origin-opener-policy'], 'same-origin-allow-popups'); // Google's popup needs it
 });
+
+test('the sign-in cookie only travels over https in production', async () => {
+  const sign = async (opts) => {
+    const { app } = await setup({ googleClientId: 'id', verifyGoogle: async () => ({ email: 'ann@x.com', email_verified: true }), ...opts });
+    return (await app.inject({ method: 'POST', url: '/auth/google', payload: { credential: 'ok' } })).cookies.find(c => c.name === 'sid');
+  };
+  const was = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    const c = await sign();
+    assert.deepEqual([c.secure, c.httpOnly, c.sameSite], [true, true, 'Lax']);
+    delete process.env.NODE_ENV;
+    assert.equal((await sign()).secure, undefined); // plain http on your own computer still works
+  } finally { if (was === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = was; }
+});
