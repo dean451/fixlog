@@ -1,78 +1,998 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fixlog</title>
 <style>
-body{font:16px system-ui;max-width:640px;margin:0 auto;padding:12px;color:#1a2233}
-button,input,select,textarea{font:inherit;padding:8px;margin:2px 0}button{cursor:pointer}
-.card{border:1px solid #d5d9e0;border-radius:8px;padding:12px;margin:10px 0}
-.bar{height:14px;background:#e5e8ee;border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:#c0392b}.bar.ok i{background:#2e8b57}
-nav button{margin-right:6px}.muted{color:#667}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-</style></head><body><h2>Fixlog</h2><div id="app"></div>
+:root{--ink:#1b2533;--text:#3f4b5c;--soft:#5d6a7c;--line:#e1e6ed;--edge:#8391a3;--paper:#fff;--ground:#f5f7f9;--act:#0b6a72;--acth:#08545b;--tint:#e6f2f2;--ok:#2b7d3f;--okbg:#e5f3e8;--bad:#b3261e;--badbg:#fcebe9;--lift:0 1px 2px #1b25330f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--ground);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}h1,h2,h3,b,legend,.f,.big{color:var(--ink)}h1{font-size:1.7rem;font-weight:600;line-height:1.2;letter-spacing:-.015em;text-wrap:balance}h2{font-size:1.06rem;font-weight:600;line-height:1.4}
+a{color:var(--act);text-underline-offset:3px}a:hover{color:var(--acth)}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:#fff;color:var(--ink)}
+input[type=file]{border-style:dashed;padding:14px 12px}input[type=checkbox],input[type=radio]{accent-color:var(--act);padding:0}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 17px;border:1px solid #cbd3dd;border-radius:10px;background:#fff;color:var(--ink);font-weight:600;font-size:.95rem;text-decoration:none;cursor:pointer;box-shadow:var(--lift)}
+button:hover,.btn:hover{background:var(--ground);color:var(--ink)}
+.main{background:var(--act);border-color:var(--act);color:#fff}.main:hover{background:var(--acth);color:#fff}
+.quiet,.quiet:hover{border-color:transparent;background:none;box-shadow:none;padding-inline:8px;color:var(--act);text-decoration:underline;text-underline-offset:3px;font-weight:400}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #58a9b0;outline-offset:2px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.bar{max-width:992px;margin:auto;padding:12px 16px 4px;display:flex;align-items:center;gap:16px}
+.logo{font-weight:600;font-size:1.1rem;color:var(--ink);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.logo::before{content:"";display:inline-block;width:12px;height:12px;margin-right:9px;border-radius:4px;background:var(--act)}
+.who{margin-left:auto;display:flex;align-items:center;font-size:.9rem;min-width:0;flex:0 1 auto}.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who button{white-space:nowrap}
+.tabs a{display:flex;align-items:center;color:var(--soft);text-decoration:none;font-weight:600}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--act)}
+.side svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.count{min-width:20px;padding:0 6px;border-radius:10px;background:var(--act);color:#fff;font-size:.75rem;line-height:20px;text-align:center}
+main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}
+.cols{display:grid;gap:28px;align-items:start}.cols>div{display:grid;gap:14px;min-width:0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:14px;box-shadow:var(--lift);min-width:0}
+a.card{color:inherit;text-decoration:none}a.card:hover{border-color:#b9c4d0}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.between{justify-content:space-between}
+.soft{color:var(--soft);font-size:.91rem}.big{font-size:1.8rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.tag{padding:2px 10px;border-radius:7px;background:#edf0f4;color:var(--text);font-size:.82rem;font-weight:600}.tag.ok{background:var(--okbg);color:#1d5e2d}.tag.bad{background:var(--badbg);color:var(--bad)}.tag.new{background:var(--tint);color:var(--acth)}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.thread{list-style:none;margin:0;padding:0;display:grid;gap:14px}.thread>li{display:grid;gap:4px;justify-items:start}.thread .mine{justify-items:end}
+.say{max-width:88%;padding:10px 14px;border-radius:14px;background:#eff2f6;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}.mine .say{background:var(--tint)}.note .say{background:#fff6dc;border:1px dashed #a98414}
+.thread .event{justify-items:center;text-align:center}.pic{display:block;max-width:min(88%,320px)}.pic img,.pic video{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:12px;background:var(--ground)}
+.check{display:flex;gap:8px;align-items:center}.check input{width:20px;height:20px}
+.f{display:grid;gap:6px;font-weight:600;font-size:.94rem}.f input,.f select,.f textarea{font-weight:400;font-size:1rem}.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+form{display:grid;gap:18px}fieldset{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;margin:0;min-width:0}legend{font-weight:600;padding:0 6px;margin-left:-6px}
+summary{cursor:pointer;font-weight:600;color:var(--ink)}details[open]>summary{margin-bottom:14px}
+/* request progress, like tracking a parcel */
+.track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);font-size:.8rem;color:var(--soft)}
+.track li{position:relative;padding-top:20px}.track li::before{content:"";position:absolute;top:6px;left:0;right:0;height:2px;background:var(--line)}
+.track li::after{content:"";position:absolute;top:0;left:0;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #c3ccd7}
+.track .on::after{background:var(--act);border-color:var(--act)}.track .past::before{background:var(--act)}.track .now{color:var(--ink);font-weight:600}.track li:last-child::before{display:none}
+.desk{position:sticky;top:0;z-index:2;background:var(--ground);padding:10px 0;display:grid;gap:8px}
+/* rows of links inside one panel */
+.units,.todo{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--lift);padding:2px 20px;display:grid}
+.units a,.todo a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:10px 0;color:inherit;text-decoration:none;border-top:1px solid var(--line)}.units a:first-child,.todo a:first-child{border-top:0}
+.units a:hover b,.todo a:hover b{color:var(--act);text-decoration:underline}.todo b,.todo span{min-width:0;overflow-wrap:anywhere}
+.pick{display:flex;gap:8px}.pick label{flex:1;display:flex;gap:7px;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--edge);border-radius:10px;cursor:pointer}.pick label:has(:checked){border-color:var(--act);background:var(--tint);font-weight:600}.pick input{width:18px;height:18px}
+/* quorum: one square per unit */
+.lots{display:grid;grid-template-columns:repeat(auto-fill,minmax(22px,1fr));gap:5px}
+.lots i{aspect-ratio:1;border-radius:5px;border:2px dashed #9fb0be}.lots .extra{border:2px solid var(--line)}.lots .in{background:var(--act);border:0}
+.meter{height:14px;border-radius:7px;background:var(--line);position:relative;overflow:hidden}.meter i{position:absolute;inset:0 auto 0 0;background:var(--act)}.meter b{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
+.runs{list-style:none;margin:0;padding:0;display:grid}.runs>li{display:flex;gap:12px;justify-content:space-between;align-items:start;padding:11px 0;border-top:1px solid var(--line)}.runs>li:first-child{border-top:0}.runs>li>div{min-width:0;overflow-wrap:anywhere}
+/* tap people in order; the number is their place */
+.ballot{display:grid;gap:8px}.ballot button{justify-content:flex-start;gap:12px;text-align:left;border-color:var(--edge);box-shadow:none;padding:8px 14px 8px 10px;min-height:50px}.ballot button::before{content:attr(data-n);flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--edge);font-weight:600}.ballot [aria-pressed=true]{background:var(--tint);border-color:var(--act)}.ballot [aria-pressed=true]::before{background:var(--act);border-color:var(--act);color:#fff}.ballot.tick button::before{border-radius:8px}
+.group{display:grid;gap:10px}#library{display:grid;gap:26px}.line,.who-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.line:first-child,.who-row:first-child,.entry:first-child{border-top:0}.line>div{min-width:0;overflow-wrap:anywhere}.reach{text-align:right}
+.entry{border-top:1px solid var(--line);padding:14px 0}.entry[open]{display:block}.entry>p,.entry>.row{margin:8px 0 0}.entry[open]>summary{margin-bottom:0}
+.who-row{display:block}.card>.who-row{padding:0 0 14px;border-top:0}.card>.who-row+.who-row{padding:14px 0 0;border-top:1px solid var(--line)}.who-row summary{display:flex;justify-content:space-between;gap:12px;font-weight:400;color:var(--text)}.who-is{min-width:0;overflow-wrap:anywhere}.edit{color:var(--act);text-decoration:underline;text-underline-offset:3px}
+.view{display:flex;margin-left:12px;padding:3px;border-radius:10px;background:#e6eaef}.view button{min-height:38px;padding:4px 12px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--text);font-size:.88rem}.view [aria-pressed=true]{background:#fff;color:var(--ink)}
+.as-board .bar{max-width:none;padding-inline:max(16px,calc((100vw - 960px)/2));padding-bottom:10px;background:var(--ink);color:#fff}.as-board :is(.logo,.bar>.soft,.who .quiet){color:#fff}.as-board .logo::before{background:#7fd0d6}.as-board .view{background:#3b4657}.as-board .view button{color:#fff}.as-board .view [aria-pressed=true]{background:#fff;color:var(--ink)}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto}.scroll td:not(:first-child),.scroll th:not(:first-child){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+/* calendar */
+.day{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.day:first-child{border-top:0}.day time{display:grid;text-align:center;line-height:1.15;font-size:.8rem;color:var(--soft)}.day time b{font-size:1.35rem;font-weight:600}
+.subs{display:flex;gap:24px;border-bottom:1px solid var(--line);overflow-x:auto}.subs a{padding:9px 0 10px;color:var(--soft);text-decoration:none;white-space:nowrap;font-size:.95rem;border-bottom:2px solid transparent}.subs a:hover{color:var(--ink)}.subs a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--act)}
+dialog{border:0;border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32px));color:var(--text);box-shadow:0 20px 50px #1b253340}dialog::backdrop{background:#1b253380}
+#toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:480px;margin:auto;padding:13px 18px;border-radius:12px;background:var(--ink);color:#fff;z-index:5;box-shadow:0 10px 30px #1b253340}#toast.bad{background:var(--bad)}
+.stale{background:#fff1cc;color:var(--ink);padding:12px 16px;text-align:center}.stale code{font-weight:600}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:.85rem;font-weight:600;color:var(--soft)}
+.opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
+@media print{.stale,header,.side,.subs,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0;box-shadow:none}}
+/* The side menu: a strip of icons that opens over the page on hover or keyboard focus, or stays open once pinned. The icons never move, so a click lands where it was aimed. */
+@media(min-width:641px){
+ header{position:sticky;top:0;z-index:4}.bar,.as-board .bar{max-width:none;height:59px;padding:0 20px 0 23px}.desk{top:60px}html{scroll-padding-top:76px}
+ .shell{display:flex;align-items:flex-start}.shell>main{flex:1 1 0;min-width:0;margin-block:0;padding-inline:28px}
+ .side{position:sticky;top:60px;z-index:3;flex:none;width:68px;height:calc(100vh - 60px);height:calc(100dvh - 60px)}
+ .panel{position:absolute;inset:0 auto 0 0;width:68px;padding:10px;overflow:hidden;background:#fff;border-right:1px solid var(--line);transition:width .18s ease-out,box-shadow .18s;overscroll-behavior:contain;scrollbar-width:thin}
+ .panel a,.panel button{width:100%;min-width:0;white-space:nowrap;border-radius:10px;overflow:hidden}
+ .panel button{justify-content:flex-start;border:0;background:none;box-shadow:none}
+ .tabs{display:grid;gap:4px}.tabs a,.pin{gap:16px;min-height:46px;padding:0 12px;font-size:.97rem}.pin{margin-bottom:4px;color:var(--soft);font-weight:400}
+ .panel :is(a,button):hover{background:var(--ground);color:var(--ink)}.panel a[aria-current]{background:var(--tint);color:var(--acth)}
+ .tabs .count{margin-left:auto}.label,.tabs .count,.more{opacity:0;transition:opacity .12s}.more{visibility:hidden}
+ .tabs a{position:relative}.dot{position:absolute;top:9px;left:28px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:var(--act)}.count[hidden]+.dot{display:none}
+ .more section{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.more .fold{justify-content:space-between;padding:0 12px;font-size:.85rem;color:var(--soft)}.fold svg{width:18px;height:18px;transition:transform .15s}.fold[aria-expanded=false] svg{transform:rotate(180deg)}
+ .more a{display:flex;align-items:center;gap:18px;min-height:40px;padding:0 12px 0 14px;color:var(--text);text-decoration:none;font-size:.95rem}.more a svg{width:18px;height:18px;color:var(--soft)}.more a[aria-current]{font-weight:600}.more a[aria-current] svg{color:inherit}
+ .panel:has(:focus-visible):not(.shut),.pinned .panel{width:272px;overflow-y:auto}
+ .panel:has(:focus-visible):not(.shut) :is(.label,.count,.more),.pinned :is(.label,.count,.more){opacity:1;visibility:visible}
+ .panel:has(:focus-visible):not(.shut) .dot,.pinned .dot{display:none}
+ .panel:has(:focus-visible):not(.shut),.pinned .panel{box-shadow:12px 0 32px #1b25331f}
+}
+/* A short wait before opening, so passing over the strip does nothing. Touch screens have no hover: they use the button. */
+@media(min-width:641px) and (hover:hover){
+ .panel:hover:not(.shut){width:272px;overflow-y:auto;box-shadow:12px 0 32px #1b25331f;transition-delay:.09s}
+ .panel:hover:not(.shut) :is(.label,.count,.more){opacity:1;visibility:visible;transition-delay:.12s}
+ .panel:hover:not(.shut) .dot{display:none}
+}
+@media(min-width:1000px){.side{transition:width .18s ease-out}.side.pinned{width:272px}.side.pinned .panel{box-shadow:none}}
+@media(prefers-reduced-motion:reduce){.side,.side *{transition:none!important}}
+@media(min-width:860px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+@media(max-width:640px){
+ .who{flex:none}.who span{display:none}.bar{gap:8px}.who .quiet{padding-inline:6px}.view{margin-left:0}.view button{padding-inline:9px}.as-board .bar{padding-bottom:8px}
+ .bar{padding-block:8px}main{padding:20px 16px 120px}.card{padding:16px}.units,.todo{padding-inline:16px}.subs{gap:14px}.subs a{font-size:.87rem}
+ .tabs{position:fixed;inset:auto 0 0 0;z-index:4;display:flex;background:#fff;border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom)}.pin,.more,.dot{display:none}
+ .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:8px 0;font-size:.72rem;border-top:2px solid transparent}.tabs a[aria-current]{border-color:var(--act)}.side svg{width:20px;height:20px}
+ .count{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;line-height:18px;padding:0 4px;font-size:.68rem}}
+</style></head><body>
+<div id="stale" class="stale" role="status" hidden></div>
+<div id="app"></div><div id="toast" role="alert" hidden></div>
+<dialog id="dlg"><form id="dform"></form></dialog>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
-const $=document.getElementById('app'), ORG='hoa1';
+let ORG=null,com=null; // the community on screen, and what this person is in it
+const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{status:r.status});return j};
-const fail=e=>alert(e.message);
-let tab='requests',meetingId=null;
+async function send(m,u,opts={}){const r=await fetch(u,{method:m,...opts});const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.message||j.error||r.statusText),{status:r.status});return j}
+const api=(m,u,b)=>send(m,u,b?{headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});
+const newId=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const MAX_MB=200;
+// Runs fn up to three times. Only a lost connection or a server fault is worth another try. The server ignores repeats.
+async function retry(fn){for(let n=1;;n++)try{return await fn()}catch(e){if(n===3||(e.status&&e.status<500))throw e;await pause(n*1500)}}
+// Fingerprint of the file on this device, to compare with what the server stored. Browsers only allow it on https or
+// localhost, and very large videos would use too much memory, so otherwise only the size is compared.
+async function fingerprint(file){if(!window.crypto?.subtle||file.size>60e6)return null;
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function uploadOne(id,file,internal){
+  if(file.size>MAX_MB*1024*1024)throw new Error(`larger than ${MAX_MB} MB`);
+  const local=await fingerprint(file).catch(()=>null);
+  await retry(async()=>{const fd=new FormData();fd.append('file',file);
+    const got=(await send('POST',`/tickets/${id}/attachments${internal?'?internal=1':''}`,{body:fd})).receipt.received[0];
+    if(got.size!==file.size||(local&&got.sha256!==local))throw new Error('the server received a different file')})}
+// Files that did not arrive stay here, per request, so they can be sent again without picking them a second time.
+const unsent=new Map();let uploading=0;
+addEventListener('beforeunload',e=>{if(uploading||unsent.size)e.preventDefault()});
+async function upload(id,files,internal,progress){const failed=[];uploading++;
+  try{for(const [i,file] of files.entries()){progress?.(`Sending file ${i+1} of ${files.length}`);
+    try{await uploadOne(id,file,internal)}catch(e){failed.push({file,internal,why:e.status===undefined&&e instanceof TypeError?'no connection':e.message})}}
+  }finally{uploading--}
+  if(failed.length)unsent.set(id,[...(unsent.get(id)??[]),...failed]);
+  return failed.length}
+let toastTimer;
+function toast(msg,bad){const t=el('toast');t.textContent=msg;t.className=bad?'bad':'';t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,bad?9000:4000)}
+const fail=e=>{if(e.status===401&&me){me=null;boot()}toast(e.message,true)};
+let me=null,ticketKey=null;
+// com.role is the role in the current view: a board member in resident view counts as an owner, here and on the server.
+const board=()=>com?.role==='board', member=()=>com?.role!=='proxy'; // someone who only holds a proxy sees meetings and nothing else
 
+// Asks in a dialog. Resolves to null if cancelled, otherwise the typed value (or true when there is no input).
+// Resolves on the tap itself, not on the dialog's 'close' event: that event can arrive late, and a second dialog
+// opened in between would swallow the answer to the first, silently losing a vote.
+function ask({title,body,ok,input,type='text',optional,value=''}){return new Promise(done=>{const d=el('dlg'),finish=v=>{d.close();done(v)};
+  el('dform').innerHTML=`<h2>${esc(title)}</h2><p>${esc(body)}</p>${input?`<label class="f">${esc(input)}<input id="dval" type="${type}" ${optional?'':'required'} autocomplete="off" value="${esc(value)}"></label>`:''}
+   <div class="row"><button class="main">${esc(ok)}</button><button type="button" id="dno">Cancel</button></div>`;
+  el('dno').onclick=()=>finish(null);
+  el('dform').onsubmit=e=>{e.preventDefault();finish(input?el('dval').value.trim():true)};
+  d.oncancel=e=>{e.preventDefault();finish(null)};d.showModal()})}
+
+/* ---------- shared pieces ---------- */
+const STEPS=[['submitted','Received'],['acknowledged','Seen'],['scheduled','Scheduled'],['done','Done']];
+const label=s=>STEPS.find(x=>x[0]===s)?.[1]??s;
+// A request can be late twice over: no reply yet, or not finished by its date. The second lasts until it is done.
+const noReply=t=>t.status==='submitted'&&new Date(t.due_at)<new Date();
+const unfinished=t=>t.kind==='request'&&t.status!=='done'&&!!t.fix_by&&new Date().toLocaleDateString('en-CA')>t.fix_by.slice(0,10);
+const late=t=>noReply(t)||unfinished(t);
+// The same totals for every owner and the board. Nothing here says who reported what.
+const progressCard=p=>`<h2>How requests are going</h2><div class="card">${p.open?`<div class="row"><b>${many(p.open,'open request')}</b>${p.overdue?`<span class="tag bad">${p.overdue} overdue</span>`:'<span class="tag ok">None overdue</span>'}</div>
+   <p class="soft">The oldest has been open for ${p.oldest_days<1?'less than a day':many(p.oldest_days,'day')}.${p.moved?` ${p.moved} had ${p.moved>1?'their finish dates':'its finish date'} moved.`:''}</p>
+   <details><summary>By type</summary><table><thead><tr><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Overdue</th></tr></thead><tbody>${p.types.map(t=>`<tr><td>${esc(t.type)}</td><td>${t.open}</td><td>${t.overdue}</td></tr>`).join('')}</tbody></table></details>`:'<p>No open requests.</p>'}
+   <p class="soft">${p.done_30_days} finished in the last 30 days. This covers the whole community, and every owner sees the same numbers. It never shows who reported something.</p></div>`;
+const dated=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+const place=t=>esc(t.lot_address||'Common area');
+const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
+  return `<ol class="track" aria-label="Status: ${esc(label(t.status))}">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''} ${i<n?'past':''} ${i===n?'now':''}">${s[1]}</li>`).join('')}</ol>`};
+const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
+  <p class="soft">${t.category===RULE_REPORT?'':`${place(t)}, `}${esc(t.category)}${who?`, from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
+const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
+function quorumView(q){
+  const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}%`;
+  // One square per unit only tells the truth when every unit counts the same. Otherwise show a bar of ownership.
+  const need=q.more_than?Math.floor(q.units_total*q.required_pct/100+1e-9)+1:Math.ceil(q.units_total*q.required_pct/100-1e-9),squares=q.equal_shares&&q.units_total<=120;
+  const art=squares
+   ?`<div class="lots" aria-hidden="true">${Array.from({length:q.units_total},(_,i)=>`<i class="${i<q.units_present?'in':i>=need?'extra':''}"></i>`).join('')}</div>`
+   :`<div class="meter" aria-hidden="true"><i style="width:${q.present/q.total*100}%"></i><b style="left:${q.required_pct}%"></b></div>`;
+  return `<div class="row between"><p><span class="big">${pc(q.present,q.total)}</span> of ownership here</p><span class="tag ${q.met?'ok':''}">${q.met?'Quorum met':squares?`${need-q.units_present} more units needed`:'No quorum yet'}</span></div>${art}
+   <p class="soft">${q.units_present} of ${q.units_total} units. Quorum is ${goal} of ownership.</p>`}
+const mState={scheduled:'Not started',open:'Open now',closed:'Closed',adjourned:'Adjourned'};
+const meetingCard=m=>`<a class="card" href="#/meeting/${m.id}"><div class="row between"><h2>${esc(m.title)}</h2><span class="tag ${m.status==='open'?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>${m.starts_at?`<p class="soft">${when(m.starts_at)}</p>`:''}</a>`;
+const RULES={present:'More than half of the ownership at the meeting',majority_all:'More than half of all ownership',two_thirds_all:'At least two thirds of all ownership'};
+// A tab's page: the heading is the tab's own name, with at most one main button, then its sections.
+const SECTIONS={
+ requests:['Requests',[['requests','Open'],['done','Done'],['violations','Violations'],['resales','Selling a unit']]],
+ meetings:['Meetings',[['meetings','Upcoming'],['voting','Voting'],['proxies','Proxies'],['past','Past']]],
+ community:['Community',[['announcements','News'],['calendar','Calendar'],['documents','Rules and documents'],['contacts','People'],['costs','Who gets paid']]],
+ manage:['Manage',[['settings','Community'],['units','Units'],['rules','Voting rules'],['audit','Audit log']]]};
+const section=(tab,at,action='')=>`<div class="row between"><h1>${SECTIONS[tab][0]}</h1>${action}</div>
+  <nav class="subs" aria-label="${SECTIONS[tab][0]}">${SECTIONS[tab][1].map(([h,t])=>`<a href="#/${h}" ${h===at?'aria-current="page"':''}>${t}</a>`).join('')}</nav>`;
+const dollars=c=>c===null?'Not known yet':(c/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+const PER={month:'a month',year:'a year',use:'each time',once:'once'};
+const price=c=>c.amount_cents===null?'Not known yet':`${dollars(c.amount_cents)} ${PER[c.period]}`;
+const day=d=>new Date(d).toLocaleDateString([],{dateStyle:'medium'});
+const dataCard=all=>`<h2>${all?'Your records':'Your data'}</h2><div class="card"><p>${all?'Download everything the board can see: units, owners, requests, meetings, documents and photos. It holds private details, so keep it somewhere safe.':'Your records belong to you. Download everything Fixlog holds that you can see, including photos and documents.'}</p><div><a class="btn" href="/orgs/${ORG}/export.zip" download>Download ${all?'everything':'my data'}</a></div></div>`;
+const REPORT='<a class="btn main" href="#/new">Report a problem</a>';
+const RULE_REPORT='Report a rule violation';
+const ASK='<a class="btn" href="#/ask">Ask the board a question</a>';
+const tel=p=>`<a href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`,mail=m=>`<a href="mailto:${esc(m)}">${esc(m)}</a>`;
+const options=(list,at)=>list.map(([v,t])=>`<option value="${esc(v)}" ${v===at?'selected':''}>${esc(t)}</option>`).join('');
+// "Fix by" is a plain date. It passes when that day is over wherever the reader is.
+const fixDay=t=>t.due_at.slice(0,10),fixBy=t=>new Date(fixDay(t)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'});
+const violationTag=t=>t.status==='done'?`<span class="tag ok">${t.outcome==='withdrawn'?'Withdrawn':'Fixed'}</span>`:new Date().toLocaleDateString('en-CA')>fixDay(t)?`<span class="tag bad">Was due ${fixBy(t)}</span>`:`<span class="tag">Fix by ${fixBy(t)}</span>`;
+const violationCard=v=>`<a class="card" href="#/request/${v.id}"><div class="row between"><h2>${esc(v.title)}</h2><span class="row">${v.unread?'<span class="tag new">New reply</span>':''}${violationTag(v)}</span></div><p class="soft">${esc(v.address)}, ${esc(v.category)}</p></a>`;
+const personForm=(unit,p)=>`<form data-submit="savePerson" data-unit="${esc(unit)}" data-id="${esc(p.id??'')}"><div class="two"><label class="f">Name<input name="name" required maxlength="100" value="${esc(p.name)}"></label><label class="f">Relation<input name="relation" maxlength="100" placeholder="Owner, tenant, property manager" value="${esc(p.relation)}"></label>
+  <label class="f">Phone<input name="phone" type="tel" maxlength="50" value="${esc(p.phone)}"></label><label class="f">Email<input name="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div>
+  <fieldset><legend>Neighbors can see</legend>${[['share_name','Name and unit'],['share_phone','Phone'],['share_email','Email']].map(([k,t])=>`<label class="opt"><input type="checkbox" name="${k}" data-change="share" ${p[k]?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+  <div class="row"><button class="main">Save</button>${p.id?`<button type="button" class="quiet" data-do="dropPerson" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Remove</button>`:''}</div></form>`;
+async function entryForm(what,id){
+  if(!board())throw new Error('board only');
+  const rule=what==='house-rules',list=Object.values(await api('GET',`/orgs/${ORG}/${what}`))[0],x=id?list.find(r=>r.id===id):{};
+  if(!x)throw new Error('That page was removed.');
+  return `<div><a href="#/documents">Back to rules and documents</a></div><h1>${id?'Edit':'Add'} ${rule?(id?'rule':'a rule'):'community information'}</h1><form class="card" data-submit="saveEntry" data-what="${what}" data-id="${esc(id??'')}">
+   ${rule?`<label class="f">Topic<input name="topic" list="topics" required maxlength="60" placeholder="Pets" value="${esc(x.topic)}"></label><datalist id="topics">${[...new Set(list.map(r=>r.topic))].map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`:''}
+   <label class="f">Title<input name="title" required maxlength="200" ${rule?'':'placeholder="Trash and recycling"'} value="${esc(x.title)}"></label><label class="f">${rule?'The rule, in plain words':'Details'}<textarea name="body" rows="6" required maxlength="5000">${esc(x.body)}</textarea></label>
+   ${rule?`<label class="f">Where it comes from (optional)<input name="source" maxlength="200" placeholder="Rules and Regulations, section 4" value="${esc(x.source)}"></label>`:''}<div><button class="main">Save</button></div></form>`}
+// Filters whatever is in #library, opens the answers that match, and hides headings with nothing under them.
+// Each tab keeps its own view. The cookie is shared, so a tab puts its own choice back whenever it comes to the front.
+let view=null;
+const keepView=()=>{if(view)document.cookie=`view=${view};path=/;max-age=31536000;samesite=lax`};
+const toResident=t=>`<button data-do="setView" data-view="resident">${t}</button>`;
+function filterLibrary(typed){const words=typed.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
+  for(const x of el('library').querySelectorAll('[data-find]')){x.hidden=!words.every(w=>x.dataset.find.includes(w));if(!x.hidden)n++;if(x.tagName==='DETAILS')x.open=words.length>0&&!x.hidden}
+  for(const g of el('library').querySelectorAll('.group'))g.hidden=!g.querySelector('[data-find]:not([hidden])');
+  el('nolib').hidden=n>0}
+const dayRow=(at,title,sub,extra='')=>{const d=new Date(at);return `<div class="day"><time datetime="${d.toISOString()}">${d.toLocaleDateString([],{month:'short'})}<b>${d.getDate()}</b></time><div>${title}<div class="soft">${sub}</div></div>${extra}</div>`};
+const clock=d=>new Date(d).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+// Meetings and other events, in date order, from today on.
+function agendaDays(meetings,events){
+  const today=new Date();today.setHours(0,0,0,0);
+  return [...meetings.filter(m=>['open','scheduled'].includes(m.status)&&m.starts_at).map(m=>({at:m.starts_at,end:m.starts_at,html:x=>dayRow(m.starts_at,`<a href="#/meeting/${m.id}"><b>${esc(m.title)}</b></a>`,`${clock(m.starts_at)}, meeting`)})),
+   ...events.map(e=>({at:e.starts_at,end:e.ends_at??e.starts_at,html:edit=>dayRow(e.starts_at,`<b>${esc(e.title)}</b>`,`${clock(e.starts_at)}${e.ends_at?` to ${new Date(e.ends_at).toDateString()===new Date(e.starts_at).toDateString()?clock(e.ends_at):when(e.ends_at)}`:''}${e.place?`, ${esc(e.place)}`:''}${e.details?`<div class="pre">${esc(e.details)}</div>`:''}`,edit?`<button class="quiet" data-do="remove" data-what="calendar" data-id="${e.id}" data-name="${esc(e.title)}">Remove</button>`:'')}))]
+   .filter(x=>new Date(x.end)>=today).sort((a,b)=>new Date(a.at)-new Date(b.at))}
+function setNews(n){const c=el('news');if(c){c.hidden=!n;c.textContent=n;c.setAttribute('aria-label',`${n} new`)}}
+const newsCard=(a,edit)=>`<article class="card"><div class="row between"><h2>${esc(a.title)}</h2><span class="row">${a.pinned?'<span class="tag">Pinned</span>':''}${a.is_new?'<span class="tag new">New</span>':''}</span></div><p class="pre">${esc(a.body)}</p>
+  <div class="row between soft"><span>${a.author?`${esc(a.author)}, `:''}${when(a.created_at)}</span>${edit?`<button class="quiet" data-do="remove" data-what="announcements" data-id="${a.id}" data-name="${esc(a.title)}">Remove</button>`:''}</div></article>`;
+const newMeeting=()=>board()?'<a class="btn main" href="#/new-meeting">New meeting</a>':'';
+const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
+const live=v=>['open','scheduled'].includes(v.meeting.status);
+
+// Units this person could check in right now, and the votes they could cast right now.
+// Acting for one's own units belongs to resident view. mine(v) looks past that, to say there is something waiting there.
+const mine=v=>({...v,is_board:false});
+const toCheckIn=v=>v.meeting.status==='open'&&!v.is_board?v.lots.filter(l=>!l.checked_in&&!l.blocked):[];
+const mayVote=l=>l.checked_in&&!l.blocked&&!(l.proxy&&(l.proxy.scope==='quorum'||l.owner_here));
+const standing=i=>i.candidates.filter(c=>c.status==='standing');
+const votesFor=(v,i)=>v.meeting.status==='open'&&!v.is_board&&!(i.kind==='election'&&(i.result||!standing(i).length))&&v.quorum.met&&v.online_voting!=='off'?v.lots.filter(l=>mayVote(l)&&!i.voted_lots.includes(l.id)):[];
+const votesLeft=v=>v.items.reduce((n,i)=>n+votesFor(v,i).length,0);
+const checkInBtn=(v,l)=>`<button class="main" data-do="checkin" data-meeting="${v.meeting.id}" data-lot="${esc(l.id)}">Check in</button>`;
+const trialTag=v=>v.online_voting==='trial'&&(live(v)||v.items.some(i=>i.online_votes))?'<span class="tag">Online votes are a trial, not binding</span>':'';
+/* elections: a ballot is a set of buttons pressed in order */
+const isEl=i=>i.kind==='election';
+const howVote=i=>i.method==='ranked'?'Tap people in the order you want them. Rank as many as you like: a lower choice only counts if everyone above it is out.':i.seats>1?`Choose up to ${i.seats}.`:'Choose one.';
+const howCount=i=>i.method==='ranked'?'One seat, by ranked choice. If nobody has more than half, whoever is last goes out and their votes move to the next choice.':`${many(i.seats,'seat')}. Most votes wins, weighed by ownership share.`;
+const ballotBox=(i,key)=>`<div class="ballot ${i.method==='ranked'?'':'tick'}" role="group" aria-label="${esc(i.title)}" data-item="${key}" data-max="${i.method==='ranked'?99:i.seats}" ${i.method==='ranked'?'data-ranked':''}>${[...standing(i),{id:'abstain',name:'Abstain'}].map(c=>`<button type="button" data-do="pick" data-c="${c.id}" data-label="${esc(c.name)}" data-n="" aria-pressed="false">${esc(c.name)}</button>`).join('')}</div>`;
+const picked=box=>[...box.querySelectorAll('[aria-pressed=true]')].sort((a,b)=>a.dataset.at-b.dataset.at);
+const ballotOf=box=>{const l=picked(box).map(b=>b.dataset.c);return l[0]==='abstain'?'abstain':l.length?l:null};
+let pickClock=0;
+function pick(b){
+  const box=b.closest('.ballot'),on=b.getAttribute('aria-pressed')==='true',max=Number(box.dataset.max);
+  if(!on){const now=picked(box);
+    for(const x of now)if(b.dataset.c==='abstain'||x.dataset.c==='abstain'||max===1)x.setAttribute('aria-pressed',false);
+    if(max>1&&picked(box).length>=max)return toast(`You can choose ${max} at most. Tap someone to take them off.`,true)}
+  b.setAttribute('aria-pressed',!on);b.dataset.at=++pickClock;
+  for(const x of box.children){x.dataset.n='';x.removeAttribute('aria-label')}
+  picked(box).forEach((x,n)=>{x.dataset.n=box.dataset.ranked!==undefined&&x.dataset.c!=='abstain'?n+1:'\u2713';if(box.dataset.ranked!==undefined&&x.dataset.c!=='abstain')x.setAttribute('aria-label',`${x.dataset.label}, choice ${n+1}`)})}
+const boxesIn=sel=>Object.fromEntries([...document.querySelectorAll(sel+' .ballot')].map(b=>[b.dataset.item,ballotOf(b)]).filter(x=>x[1]));
+// What a proxy tells its holder to do on an item, skipping anyone who is no longer standing.
+function toldOf(p,i){const t=p?.instructions[i.root_id];if(!t||!isEl(i)||t==='abstain')return t||null;const l=t.filter(id=>standing(i).some(c=>c.id===id));return l.length?l:null}
+const choiceText=(i,c)=>c==='abstain'?'Abstain':c.map((id,n)=>`${i.method==='ranked'?`${n+1}. `:''}${i.candidates.find(x=>x.id===id)?.name}`).join(', ');
+const instruct=(items,none)=>items.map(i=>isEl(i)?(standing(i).length?`<div class="f"><span>${esc(i.title)}</span><p class="soft" style="font-weight:400">${none} unless you choose here. ${howVote(i)}</p>${ballotBox(i,i.root_id)}</div>`:''):`<label class="f">${esc(i.title)}<select data-item="${i.root_id}"><option value="">${none}</option><option value="yes">Yes</option><option value="no">No</option><option value="abstain">Abstain</option></select></label>`).join('');
+const instructions=()=>({...Object.fromEntries([...document.querySelectorAll('#how select')].filter(x=>x.value).map(x=>[x.dataset.item,x.value])),...boxesIn('#how')});
+function electionResult(i){
+  const r=i.result,name=id=>esc(i.candidates.find(c=>c.id===id)?.name??'Unknown'),list=ids=>ids.map(name).join(', ');
+  if(!r.valid)return '<p>There was no quorum when this closed, so nobody was elected.</p>';
+  const line=r.elected.length?`<p>Elected: <b>${list(r.elected)}</b></p>`:'',tie=r.tied.length?`<p><b>Tied: ${list(r.tied)}.</b> ${r.tied_last&&r.tied_last.length<Object.keys(r.rounds.at(-1).totals).length?`${list(r.tied_last)} tied for last in round ${r.rounds.length}, and who goes out decides who wins. `:''}Fixlog does not break ties. Settle ${r.tied_seats>1?`the last ${r.tied_seats} seats`:'it'} the way your bylaws say.</p>`:'';
+  const none=!r.elected.length&&!r.tied.length?'<p>Nobody received a vote.</p>':i.seats>r.elected.length+r.tied_seats?`<p>${many(i.seats-r.elected.length-r.tied_seats,'seat')} not filled.</p>`:'';
+  const cell=(t,of)=>t?`${pc(t.weight,of)} (${t.units})`:'';
+  const last=id=>{let n=0;r.rounds.forEach((x,k)=>{if(x.totals[id])n=k});return n};
+  const rows=r.rounds?standing(i).sort((a,b)=>last(b.id)-last(a.id)||r.rounds[last(b.id)].totals[b.id].weight-r.rounds[last(a.id)].totals[a.id].weight).map(c=>`<tr><td>${esc(c.name)}</td>${r.rounds.map(x=>`<td>${cell(x.totals[c.id],x.active)}${x.out.includes(c.id)?'<br><span class="soft">out</span>':''}</td>`).join('')}</tr>`).join('')
+   :standing(i).sort((a,b)=>r.totals[b.id].weight-r.totals[a.id].weight).map(c=>`<tr><td>${esc(c.name)}</td><td>${cell(r.totals[c.id],r.weight)}</td></tr>`).join('');
+  const table=r.rounds?.length||r.totals?`<div class="scroll" tabindex="0" role="region" aria-label="Count for ${esc(i.title)}"><table><thead><tr><th>Candidate</th>${r.rounds?r.rounds.map((_,n)=>`<th>Round ${n+1}</th>`).join(''):'<th>Votes</th>'}</tr></thead><tbody>${rows}
+    ${r.rounds?.some(x=>x.exhausted)?`<tr><td class="soft">No choices left</td>${r.rounds.map(x=>`<td class="soft">${x.exhausted?`${pc(x.exhausted,r.weight)} of all`:''}</td>`).join('')}</tr>`:''}</tbody></table></div>`:'';
+  return `${line}${tie}${none}${table}<p class="soft">${many(r.ballots,'ballot')}${r.abstained?`, ${many(r.abstained,'abstention')}`:''}. ${r.rounds?'Percentages are of the ownership behind ballots still counting in that round':'Percentages are of the ownership behind all ballots'}, with units in brackets.${r.rounds?.some(x=>x.harmless_tie)?' Where people tied for last, the winner was the same whoever went out first.':''}</p>`}
+function electionCard(v,i){
+  const open=v.meeting.status==='open',started=i.voted_lots.length>0,editable=live(v)&&!started&&!i.result,run=standing(i),off=i.candidates.filter(c=>c.status==='removed'),asked=i.candidates.filter(c=>c.status==='proposed');
+  const tag=i.result?(i.result.valid?(i.result.tied.length?'<span class="tag bad">Tied</span>':'<span class="tag ok">Decided</span>'):'<span class="tag">Not decided</span>'):started?`<span class="tag">${many(i.voted_lots.length,'unit')} voted</span>`:'';
+  const person=c=>`<li><div><b>${esc(c.name)}</b>${c.is_me?' <span class="tag new">You</span>':''}${c.statement?`<p class="pre">${esc(c.statement)}</p>`:''}</div>${editable&&(c.is_me||v.is_board)?`<span class="row">${c.is_me?`<button class="quiet" data-do="statement" data-id="${c.id}" data-now="${esc(c.statement)}">Edit</button>`:''}<button class="quiet" data-do="dropCandidate" data-id="${c.id}" data-name="${esc(c.name)}" ${c.is_me?'data-me':''}>${c.is_me?'Withdraw':'Remove'}</button></span>`:''}</li>`;
+  const form=l=>{const told=toldOf(l.proxy,i),lots=votesFor(v,i);
+   return `<form data-submit="castBallot" data-id="${i.id}" data-key="${esc(l.id)}" data-name="${esc(l.address)}" ${told?`data-told="${esc(JSON.stringify(told))}"`:''}><h3>${lots.length>1||l.via==='proxy'?`Ballot for ${esc(l.address)}`:'Your ballot'}</h3>${told?`<p>The owner's instructions: ${esc(choiceText(i,told))}</p>`:`<p class="soft">${howVote(i)}</p>${ballotBox(i,i.id)}`}<div><button class="main">${told?'Vote as instructed':'Cast ballot'}</button></div></form>`};
+  const canAdd=editable&&v.can_nominate&&(v.is_board||(!open&&i.nominations_open));
+  return `<div class="card" id="i-${i.id}"><div class="row between"><h2>${esc(i.title)}</h2>${tag}</div><p class="soft">${howCount(i)}</p>
+   ${i.result?electionResult(i):''}
+   ${run.length?`<ul class="runs" aria-label="Candidates">${run.map(person).join('')}</ul>`:'<p>Nobody is standing yet.</p>'}
+   ${off.length?`<p class="soft">Off the ballot: ${off.map(c=>`${esc(c.name)} (${esc(c.reason)})`).join('; ')}</p>`:''}
+   ${asked.map(c=>`<div class="row between"><span>${esc(c.name)} <span class="soft">${v.is_board?'was nominated. Check that they agree to stand.':'Waiting for the board to check they agree.'}</span></span>${v.is_board&&editable?`<span class="row"><button data-do="acceptCandidate" data-id="${c.id}">They agree</button><button class="quiet" data-do="dropCandidate" data-id="${c.id}" data-name="${esc(c.name)}" data-asked>Turn down</button></span>`:''}</div>`).join('')}
+   ${votesFor(v,i).map(form).join('')}
+   ${canAdd?`<details><summary>${v.is_board?'Add a candidate':'Nominate someone'}</summary><form data-submit="nominate" data-id="${i.id}"><fieldset><legend>Who is it?</legend>${i.candidates.some(c=>c.is_me)?'':`<label class="opt"><input type="radio" name="self" value="1" ${v.is_board?'':'checked'} data-change="nominee"><span>Me</span></label>`}<label class="opt"><input type="radio" name="self" value="" ${v.is_board||i.candidates.some(c=>c.is_me)?'checked':''} data-change="nominee"><span>${v.is_board?'Someone who has agreed to stand':'Someone else. The board checks with them first'}</span></label></fieldset>
+     <label class="f">Name on the ballot<input name="name" required maxlength="100" value="${v.is_board||i.candidates.some(c=>c.is_me)?'':esc(me.user.name)}"></label><label class="f">Statement (optional)<textarea name="statement" rows="3" maxlength="2000"></textarea></label><div><button class="main">${v.is_board?'Add candidate':'Nominate'}</button></div></form></details>`:''}
+   ${editable&&!open&&!i.nominations_open?'<p class="soft">Nominations are closed.</p>':''}
+   ${v.is_board&&!i.result&&live(v)?`<div class="row">${!open?`<button data-do="nominations" data-id="${i.id}" ${i.nominations_open?'':'data-open'}>${i.nominations_open?'Close nominations':'Reopen nominations'}</button>`:started?`<button data-do="countVotes" data-id="${i.id}" data-title="${esc(i.title)}" data-n="${i.voted_lots.length}">End voting and count</button>`:''}</div>`:''}
+   ${open&&!i.result?`<p class="soft">Results stay hidden from everyone until voting ends. Fixlog's pages never show how a unit voted, but its records keep it so a recount is possible.</p>`:''}</div>`}
+function itemCard(v,i){
+  if(isEl(i))return electionCard(v,i);
+  const any=i.voted_lots.length,ended=v.meeting.status==='closed',q=v.quorum;
+  const ballot=l=>{const told=l.proxy?.instructions[i.root_id];
+   return `<div class="row"><span>${esc(l.address)}</span>${(told?[told]:['yes','no','abstain']).map(c=>`<button data-do="vote" data-item="${i.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}" data-title="${esc(i.title)}" data-choice="${c}">${c[0].toUpperCase()+c.slice(1)}</button>`).join('')}${told?'<span class="soft">as the owner instructed</span>':''}</div>`};
+  return `<div class="card"><div class="row between"><h2>${esc(i.title)}</h2>${any||ended?`<span class="tag ${i.passed?'ok':''}">${ended?(i.passed?'Passed':'Did not pass'):(i.passed?'Passing':'Not passing yet')}</span>`:''}</div>
+   ${any||ended||(v.meeting.status==='open'&&v.online_voting!=='off')?`<p>${['yes','no','abstain'].map(c=>`${pc(i.tally[c],q.total)} ${c} (${i.units[c]})`).join(', ')}</p>`:''}<p class="soft">Needs: ${RULES[i.rule].toLowerCase()}.</p>${votesFor(v,i).map(ballot).join('')}</div>`}
+// Why there is nothing to press, when there isn't.
+function voteNote(v){if(v.is_board)return '';
+  if(v.meeting.status!=='open'||!v.items.length)return '';
+  if(v.online_voting==='off')return 'Online voting is turned off. Hand your ballot to the front desk.';
+  if(!v.quorum.met)return 'Voting opens once quorum is met.';
+  if(!v.lots.length)return 'No units are linked to your account, so you have no vote here.';
+  if(votesLeft(v))return '';
+  if(toCheckIn(v).length)return 'Check in to vote.';
+  return v.lots.some(mayVote)?'You have voted on everything.':'You have no votes to cast here.'}
+function givenRow(v,l){
+  const m=v.meeting,sign=`#/sign/${m.id}~${encodeURIComponent(l.id)}`,can=live(v)&&!v.proxy_closed;
+  return `<div class="row between soft"><span>${esc(l.given.holder)} is your proxy, ${scopeText(l.given)}.</span><span class="row"><a href="#/proxy/${l.given.id}">View or print</a>${can?`<a href="${sign}">Replace</a>`:''}${live(v)?`<button class="quiet" data-do="cancelProxy" data-meeting="${m.id}" data-lot="${esc(l.id)}" data-name="${esc(l.address)}">Cancel</button>`:''}</span></div>`}
+const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.length,'proxy','proxies')} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(p.address)}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}${p.source==='paper'?', on paper':''}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`;
+const signLink=(v,l,t)=>`<a class="btn" href="#/sign/${v.meeting.id}~${encodeURIComponent(l.id)}">${t}</a>`;
+const auditText=e=>{const u=e.unit??'A unit';return {
+  meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',
+  checkin:`${u} checked in${e.via==='proxy'?' by proxy':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: check-in undone`,
+  proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
+  unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
+  community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',announcement_posted:`Announced: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
+  document_added:`Document added: ${e.title}`,document_removed:`Document removed: ${e.title}`,event_added:`Event added: ${e.title}`,event_removed:`Event removed: ${e.title}`,mailing_changed:`${u}: mailing address changed`,rule_added:`Rule added: ${e.title}`,rule_changed:`Rule changed: ${e.title}`,rule_removed:`Rule removed: ${e.title}`,info_added:`Information added: ${e.title}`,info_changed:`Information changed: ${e.title}`,info_removed:`Information removed: ${e.title}`,
+  violation_opened:`${u}: violation opened, ${e.title}`,violation_closed:`${u}: violation ${e.outcome==='fixed'?'fixed':'withdrawn'}, ${e.title}`,violation_date_changed:`${u}: new date for ${e.title}`}[e.type]??e.type.replaceAll('_',' ')};
+const auditRows=l=>l.map(e=>`<tr><td>${esc(auditText(e))}<br><span class="soft">${[e.meeting,e.by&&`by ${e.by}`].filter(Boolean).map(esc).join(', ')}</span></td><td class="soft">${e.at?when(e.at):''}</td></tr>`).join('');
+const iso=v=>v?new Date(v).toISOString():null;
+const scopeText=p=>p.scope==='quorum'?'attendance only':Object.keys(p.instructions).length?'with voting instructions':'votes as they see fit';
+
+const when=d=>new Date(d).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+const size=n=>n<1e6?`${Math.ceil(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;
+// Messages, photos and status changes in one time-ordered conversation.
+function thread(v){
+  const names={created:'Request received',status_changed:'Status',owner_assigned:'Assigned to',escalated:'Overdue',violation_opened:'Violation opened',violation_closed:'Closed',fix_by_changed:'New date to fix it by',finish_date_moved:'Finish date moved',reopened:'Reopened'};
+  const detail=e=>e.type==='status_changed'?e.detail.split(' -> ').map(label).join(' to '):e.type==='created'||e.type==='violation_opened'?'':e.type==='fix_by_changed'?fixBy({due_at:e.detail}):e.type==='finish_date_moved'?e.detail.replace(/^(\S+) -> (\S+): /,(_,a,b)=>`${dated(a)} to ${dated(b)}. `):e.detail;
+  const who=x=>`<span class="soft">${x.mine?'You':esc(x.author||'Unknown')}${x.author_role==='board'?', board':''}${x.internal?', board only':''}, ${when(x.created_at)}</span>`;
+  const cls=x=>`${x.mine?'mine':''} ${x.internal?'note':''}`;
+  const file=a=>{const u=`/tickets/${v.ticket.id}/attachments/${a.id}`,name=esc(a.filename);
+    return a.mime?.startsWith('video/')?`<div class="pic"><video controls preload="metadata" src="${u}"></video><a href="${u}" target="_blank" rel="noopener">${name}</a></div>`
+     :`<a class="pic" href="${u}" target="_blank" rel="noopener">${a.mime?.startsWith('image/')?`<img loading="lazy" src="${u}" alt="${name}">`:name}</a>`};
+  return [...v.timeline.filter(e=>e.type!=='attachments_added').map(e=>[e.created_at,`<li class="event soft"><span>${names[e.type]??esc(e.type)}${detail(e)?`: ${esc(detail(e))}`:''}, ${when(e.created_at)}</span></li>`]),
+   ...v.messages.map(m=>[m.created_at,`<li class="${cls(m)}"><div class="say">${esc(m.body)}</div>${who(m)}</li>`]),
+   ...v.attachments.map(a=>[a.created_at,`<li class="${cls(a)}">${file(a)}${who(a)}</li>`])]
+   .sort((a,b)=>new Date(a[0])-new Date(b[0])).map(x=>x[1]).join('')}
+function markRead(id,v){const last=v.messages.at(-1)?.id;if(last)api('POST',`/tickets/${id}/read`,{last_message_id:last}).catch(()=>{})}
+// While a request is on screen, pick up new messages without touching a half-written reply.
+setInterval(async()=>{const [p,id]=route();if(!me||p!=='request'||document.hidden||!el('thread'))return;
+  try{const v=await api('GET','/tickets/'+id),html=thread(v),box=el('thread');if(route()[1]!==id||!box)return;
+    if(box.dataset.seen===undefined)box.dataset.seen=v.messages.length+v.attachments.length+v.timeline.length;
+    const n=String(v.messages.length+v.attachments.length+v.timeline.length);
+    if(box.dataset.seen!==n){box.innerHTML=html;box.dataset.seen=n;el('track').innerHTML=v.ticket.kind==='violation'?violationTag(v.ticket):track(v.ticket);markRead(id,v)}}catch{}},10000);
+
+let deskFind='';
+const deskList=v=>v.units.map(x=>`<a href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}" data-find="${esc([x.address,...x.owners,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}"><span><b>${esc(x.address)}</b> <span class="soft">${esc(x.seat?.attendee||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
+  <span class="tag ${x.blocked?'bad':x.seat?'ok':''}">${x.blocked?'Behind':x.seat?(v.items.length&&x.voted.length>=v.items.length?'Voted':x.voted.length?'Part voted':'Here'):'Not here'}</span></a>`).join('');
+// Every word typed has to match, so "unit 12" and "smith" both work.
+function filterDesk(){const box=el('desklist');if(!box)return;const words=deskFind.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
+  for(const a of box.children){a.hidden=!words.every(w=>a.dataset.find.includes(w));if(!a.hidden)n++}el('nofind').hidden=n>0}
+// Keeps the list and quorum current while someone else checks people in, without disturbing the search box.
+setInterval(async()=>{const [p,id]=route();if(!me||p!=='desk'||document.hidden)return;
+  try{const v=await api('GET',`/meetings/${id}/desk`),box=el('desklist');if(!box||box.dataset.id!==id||box.contains(document.activeElement))return;box.innerHTML=deskList(v);el('deskq').innerHTML=quorumView(v.quorum);filterDesk()}catch{}},5000);
+
+const FOLDERS=['Governing documents','Rules','Meeting minutes','Budgets and financials','Insurance','Forms'];
+function addPerson(p={}){el('people').insertAdjacentHTML('beforeend',`<div class="card person"><div class="two"><label class="f">Name<input data-k="name" maxlength="100" required value="${esc(p.name)}"></label><label class="f">Role<input data-k="role" maxlength="200" value="${esc(p.role)}"></label><label class="f">Phone<input data-k="phone" type="tel" maxlength="200" value="${esc(p.phone)}"></label><label class="f">Email<input data-k="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div><div><button type="button" class="quiet" data-do="removePerson">Remove</button></div></div>`)}
+// A question to the board is a request too: same receipt, same deadline, same conversation.
+async function requestForm(ask){
+  ticketKey=newId();
+  const log=board()&&!ask,[{categories,topics},{info},{units}]=await Promise.all([api('GET',`/orgs/${ORG}/categories`),api('GET',`/orgs/${ORG}/community`),log?api('GET',`/orgs/${ORG}/addresses`):{units:com.lots}]);
+  return `<h1>${ask?'Ask the board a question':log?'Log a request':'Report a problem'}</h1>${log?'<p class="read">For problems people call, email or tell you about.</p>':''}${!ask&&!log&&info.emergency?`<p class="read">For an emergency, call <a href="tel:${esc(info.emergency.replace(/[^\d+]/g,''))}">${esc(info.emergency)}</a>.</p>`:''}<form class="card" data-submit="createTicket">
+   <label class="f">${ask?'Your question, in one line':"What's broken?"}<input name="title" required maxlength="200" ${ask?'':'placeholder="Hose bib by the garage leaks"'}></label>
+   ${ask?'':`<label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>`}
+   <div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,l.address]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
+   <label class="f">${ask?'Topic':'Type'}<select name="category">${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
+   ${log?'<div class="two"><label class="f">Who reported it (optional)<input name="who" maxlength="200" autocomplete="off"></label><label class="f">Their phone or email (optional)<input name="reach" maxlength="200" autocomplete="off"></label></div><p class="soft">Only the board sees this request, so tell them yourself when it is done.</p>':''}
+   <label class="f">Details (optional)<textarea name="description" rows="4" maxlength="5000"></textarea></label>
+   ${ask?`<label class="f">Attachments (optional)<input name="files" type="file" multiple></label><p class="soft">Only you and the board can see this. Is it about someone breaking a rule? <a href="#/report-rule">Report it here</a>.</p>`:''}
+   <div><button class="main">${ask?'Send question':'Send request'}</button></div></form>`}
+const requestButtons=()=>board()?'<a class="btn main" href="#/new">Log a request</a>':`<div class="row">${ASK}${REPORT}</div>`;
+async function requestList(done){
+  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`),list=tickets.filter(t=>(t.status==='done')===done).sort((a,b)=>late(b)-late(a));
+  return `${section('requests',done?'done':'requests',requestButtons())}
+   ${list.map(t=>ticketCard(t,board())).join('')||`<p>${done?'Nothing finished yet.':'No open requests.'}</p>`}`}
+
+/* ---------- pages: each returns HTML, and may return a function to run after it is on screen ---------- */
+const pages={
+ async home(){
+  const get=(u,none)=>member()?api('GET',`/orgs/${ORG}/${u}`):Promise.resolve(none);
+  const [{meetings},{tickets},{announcements},{events},{violations},{resales},progress]=await Promise.all([api('GET',`/orgs/${ORG}/voting`),get('tickets',{tickets:[]}),get('announcements',{announcements:[]}),get('calendar',{events:[]}),get('violations',{violations:[]}),get('resales',{resales:[]}),get('progress',null)]);
+  const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>late(b)-late(a)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
+  const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
+  setNews(announcements.filter(a=>a.is_new).length);
+  const forMe=open.reduce((n,v)=>n+toCheckIn(mine(v)).length+votesLeft(mine(v)),0)+violations.filter(x=>x.mine&&x.status!=='done').length;
+  const todo=[
+   board()&&forMe&&[null,`${many(forMe,'thing')} for you as a resident`,'Switch view'],
+   ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`Check in to ${v.meeting.title}`,'Open now'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
+   board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
+   board()&&stuck&&['#/requests',`${many(stuck,'request')} not finished on time`,'Finish it, or move the date and say why'],
+   ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${r.address}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
+   ...violations.filter(x=>!board()&&x.mine&&x.status!=='done').map(x=>[`#/request/${x.id}`,`Violation: ${x.title}`,`Fix by ${fixBy(x)}`]),
+   ...violations.filter(x=>x.unread&&(board()||!(x.mine&&x.status!=='done'))).map(x=>[`#/request/${x.id}`,`New reply: ${x.title}`,x.address]),
+   ...active.filter(t=>t.unread).map(t=>[`#/request/${t.id}`,`New reply: ${t.title}`,'']),
+  ].filter(Boolean);
+  return `<div class="row between"><h1>${board()?'Board home':'Home'}</h1>${member()?requestButtons():''}</div><div class="cols"><div>
+   <h2>Needs you</h2>${todo.length?`<div class="todo">${todo.map(([h,t,n])=>`<a ${h?`href="${h}"`:'href="#/home" data-do="setView" data-view="resident"'}><b>${esc(t)}</b><span class="soft">${esc(n)}</span></a>`).join('')}</div>`:'<p class="soft">Nothing right now.</p>'}
+   ${open.map(v=>`<a class="card" href="#/meeting/${v.meeting.id}"><div class="row between"><h2>${esc(v.meeting.title)}</h2><span class="tag ok">Open now</span></div>${quorumView(v.quorum)}</a>`).join('')}
+   ${active.length?`<div class="row between"><h2>Open requests</h2><a href="#/requests">See all</a></div>${active.slice(0,3).map(t=>ticketCard(t,board())).join('')}`:''}</div><div>
+   ${progress?progressCard(progress):''}
+   ${member()?`<div class="row between"><h2>Announcements</h2><a href="#/announcements">See all</a></div>${announcements.slice(0,2).map(a=>newsCard(a)).join('')||'<p class="soft">None yet.</p>'}`:''}
+   <div class="row between"><h2>Coming up</h2>${member()?'<a href="#/calendar">Calendar</a>':''}</div>${days.length?`<div class="card" style="padding-block:6px"><div>${days.slice(0,4).map(d=>d.html()).join('')}</div></div>`:'<p class="soft">Nothing planned.</p>'}</div></div>`},
+ async announcements(){
+  const {announcements:list}=await api('GET',`/orgs/${ORG}/announcements`);
+  if(list.some(a=>a.is_new))api('POST',`/orgs/${ORG}/announcements/read`,{last_id:Math.max(...list.map(a=>a.id))}).then(()=>setNews(0)).catch(()=>{});
+  return `${section('community','announcements',board()?'<a class="btn main" href="#/new-announcement">Post announcement</a>':'')}${list.map(a=>newsCard(a,board())).join('')||'<p>No announcements yet.</p>'}`},
+ 'new-announcement':()=>`<div><a href="#/announcements">Back to announcements</a></div><h1>Post announcement</h1><form class="card" data-submit="announce">
+   <label class="f">Title<input name="title" required maxlength="200"></label><label class="f">Announcement<textarea name="body" rows="7" required maxlength="10000"></textarea></label>
+   <label class="opt"><input name="pinned" type="checkbox"><span>Pin it to the top</span></label>
+   <p class="soft">Owners see this the next time they open Fixlog. It is not emailed, so don't rely on it for urgent news or legal notices.</p><div><button class="main">Post announcement</button></div></form>`,
+ async documents(){
+  const get=x=>api('GET',`/orgs/${ORG}/${x}`),[{documents:list},{house_rules:rules},{info_pages:info}]=await Promise.all([get('documents'),get('house-rules'),get('info')]);
+  const folders=[...new Set(list.map(d=>d.folder))],find=(...t)=>`data-find="${esc(t.filter(Boolean).join(' ').toLowerCase())}"`;
+  const entry=(x,what,edit,tag)=>`<details class="entry" ${find(x.topic,x.title,x.body,x.source)}><summary>${esc(x.title)}${tag?` <span class="tag">${esc(tag)}</span>`:''}</summary><p class="pre">${esc(x.body)}</p>${x.source?`<p class="soft">From ${esc(x.source)}</p>`:''}
+    ${board()?`<div class="row"><a href="#/${edit}/${x.id}">Edit</a><button class="quiet" data-do="remove" data-what="${what}" data-id="${x.id}" data-name="${esc(x.title)}">Remove</button></div>`:''}</details>`;
+  const group=(name,html,extra='')=>html?`<section class="group"><h2>${esc(name)}</h2><div class="units">${html}</div>${extra}</section>`:'';
+  return `${section('community','documents')}
+   <label class="f">Search rules, information and documents<input type="search" data-input="library" autocomplete="off" placeholder="pets, trash, minutes"></label>
+   ${board()?`<details class="card"><summary>Add to this page</summary><div class="row"><a class="btn" href="#/edit-rule">Add a rule</a><a class="btn" href="#/edit-info">Add community information</a></div>
+     <form data-submit="addDocs"><label class="f">Documents<input name="files" type="file" multiple required></label>
+     <label class="f">Folder<input name="folder" list="folders" required maxlength="100" placeholder="Meeting minutes"></label><datalist id="folders">${[...new Set([...folders,...FOLDERS])].map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
+     <label class="opt"><input name="private" type="checkbox"><span>Board only: owners can't see these</span></label><div><button class="main">Add documents</button></div></form></details>`:''}
+   <div id="library">${group('Good to know',info.map(x=>entry(x,'info','edit-info')).join(''))}
+    ${group('Rules',rules.map(x=>entry(x,'house-rules','edit-rule',x.topic)).join(''),'<p class="soft">These are short summaries. The recorded documents are what counts.</p>')}
+    ${folders.map(f=>group(f,list.filter(d=>d.folder===f).map(d=>`<div class="line" ${find(d.folder,d.title,d.filename)}><div><a href="/orgs/${ORG}/documents/${d.id}" target="_blank" rel="noopener">${esc(d.title)}</a> ${d.board_only?'<span class="tag">Board only</span>':''}<br><span class="soft">${size(d.size)}, added ${new Date(d.created_at).toLocaleDateString([],{dateStyle:'medium'})}</span></div>
+     ${board()?`<button class="quiet" data-do="remove" data-what="documents" data-id="${d.id}" data-name="${esc(d.title)}">Remove</button>`:''}</div>`).join(''))).join('')}</div>
+   <p id="nolib" role="status" ${list.length+rules.length+info.length?'hidden':''}>${list.length+rules.length+info.length?'Nothing matches that.':'Nothing here yet.'}</p>`},
+ 'edit-rule':id=>entryForm('house-rules',id),
+ 'edit-info':id=>entryForm('info',id),
+ // ---- a unit's own page
+ async unit(id){
+  if(!id&&com.lots.length!==1)return `<h1>My units</h1>${com.lots.length?`<div class="units">${com.lots.map(l=>`<a href="#/unit/${encodeURIComponent(l.id)}"><b>${esc(l.address)}</b></a>`).join('')}</div>${dataCard()}`:`<p class="read">No unit is linked to ${esc(me.user.email)} yet. The board can add you under Manage, Units.</p>`}`;
+  const lot=id?decodeURIComponent(id):com.lots[0].id,[v,{violations}]=await Promise.all([api('GET',`/units/${encodeURIComponent(lot)}/home`),api('GET',`/orgs/${ORG}/violations`)]);
+  const u=v.unit,mine=violations.filter(x=>x.lot_id===u.id&&(v.is_owner?x.mine:true)),open=mine.filter(x=>x.status!=='done'),closed=mine.filter(x=>x.status==='done');
+  const seen=p=>p.share_name?`Neighbors see ${['name',p.share_phone&&p.phone&&'phone',p.share_email&&p.email&&'email'].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' and $1')}`:'Hidden from neighbors';
+  const look=l=>`<li><div><b>${esc(l.by)}</b><br><span class="soft">${{page:'Opened this page',export:'Downloaded community records',resale:'Opened a resale packet'}[l.what]}</span></div><span class="soft">${when(l.at)}</span></li>`;
+  const who=p=>`<b>${esc(p.name)}</b>${p.relation?` <span class="soft">${esc(p.relation)}</span>`:''}<br><span class="soft">${[p.phone,p.email].filter(Boolean).map(esc).join(', ')||'No phone or email'}<br>${seen(p)}</span>`;
+  return `${v.is_owner?'':'<div><a href="#/units">Back to units</a></div>'}<h1>${esc(u.address)}</h1><div class="cols"><div>
+    <h2>People</h2><p class="soft">${v.is_owner?'The board can see everyone here. Neighbors see only what you tick.':'Only the owners can change this.'}</p>
+    <div class="card">${v.people.map(p=>p.can_edit?`<details class="who-row"><summary><span class="who-is">${who(p)}</span><span class="edit">Edit</span></summary>${personForm(u.id,p)}</details>`:`<div class="who-row">${who(p)}</div>`).join('')||'<p>Nobody listed yet.</p>'}
+     ${v.is_owner?`<details class="who-row"><summary><span class="edit">Add a person</span></summary>${personForm(u.id,v.people.some(p=>p.email===me.user.email)?{}:{name:me.user.name,email:me.user.email,relation:'Owner'})}</details>`:''}</div>
+    ${v.is_owner?'<p><a href="#/directory">See the neighbor directory</a></p>':''}</div><div>
+    <h2>Violations</h2>${open.map(violationCard).join('')||'<div class="card"><p>No open violations.</p></div>'}${closed.length?`<details class="card"><summary>${many(closed.length,'closed violation')}</summary>${closed.map(violationCard).join('')}</details>`:''}
+    <h2>Mailing address</h2>${v.is_owner?`<form class="card" data-submit="mailing" data-id="${esc(u.id)}"><label class="f">Where to send letters, if not to this unit<textarea name="mailing" rows="3" maxlength="300">${esc(u.mailing)}</textarea></label><div><button>Save address</button></div></form>`:`<div class="card"><p class="pre">${esc(u.mailing||'Same as the unit')}</p></div>`}
+    <h2>On record</h2><div class="card"><table><tbody><tr><th scope="row">Owners</th><td>${v.owners.map(esc).join('<br>')||'None linked'}</td></tr><tr><th scope="row">Share of ownership</th><td>${+u.share_pct.toFixed(6)}%</td></tr><tr><th scope="row">Assessments</th><td>${u.good_standing?'Up to date':'Marked as behind'}</td></tr></tbody></table>${v.is_owner?'<p class="soft">The board keeps these. Ask them if something is wrong.</p>':''}</div>
+    ${v.is_owner?`<h2>Who opened your details</h2><div class="card">${v.lookups.length?`<ul class="runs">${v.lookups.slice(0,5).map(look).join('')}</ul>${v.lookups.length>5?`<details><summary>${many(v.lookups.length-5,'earlier time')}</summary><ul class="runs">${v.lookups.slice(5).map(look).join('')}</ul></details>`:''}`:'<p>No board member has opened this page.</p>'}<p class="soft">This lists board members who opened this page, prepared a resale packet or downloaded the community's records. They also see owners' emails in the list of units, which isn't recorded here.</p></div>
+    <h2>Selling?</h2><div class="card"><p>The papers your buyer needs are free.</p><div><a class="btn" href="#/resales">Get a resale packet</a></div></div>${dataCard()}`:''}</div></div>`},
+ async directory(){
+  const {units}=await api('GET',`/orgs/${ORG}/directory`);
+  return `${section('community','contacts')}<div><a href="#/contacts">Back to contacts</a></div><h2>Neighbors</h2><p class="read">People who chose to be listed. ${com.lots.length?'<a href="#/unit">Choose what neighbors see about you</a>.':''}</p>
+   ${units.length?`<label class="f">Search<input type="search" data-input="library" autocomplete="off" placeholder="Name or unit"></label><div id="library"><section class="group"><div class="units">${units.flatMap(u=>u.people.map(p=>`<div class="line" data-find="${esc(`${u.address} ${p.name}`.toLowerCase())}"><div><b>${esc(p.name)}</b> <span class="soft">${esc(u.address)}${p.relation?`, ${esc(p.relation)}`:''}</span></div><div class="reach">${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</div></div>`)).join('')}</div></section></div><p id="nolib" role="status" hidden>Nobody matches that.</p>`:'<p>Nobody has chosen to be listed yet.</p>'}`},
+ // ---- who gets paid
+ async costs(){
+  const {costs,changes,units}=await api('GET',`/orgs/${ORG}/costs`),yearly=l=>l.reduce((s,c)=>s+(c.period==='month'?12:c.period==='year'?1:0)*(c.amount_cents??0),0);
+  const dues=costs.filter(c=>c.paid_by==='dues'),own=costs.filter(c=>c.paid_by==='owner'),unknown=costs.filter(c=>c.amount_cents===null).length;
+  const list=l=>`<div class="units">${l.map(c=>`<div class="line"><div><b>${esc(c.payee)}</b><br>${esc(c.purpose)}${c.on_sale?' <span class="tag">When a unit is sold</span>':''}
+    <div class="soft">${[c.ends_on&&`Contract ends ${day(c.ends_on+'T12:00')}`,c.notes&&esc(c.notes),c.document_id&&`<a href="/orgs/${ORG}/documents/${c.document_id}" target="_blank" rel="noopener">See the contract</a>`,board()&&`<a href="#/edit-cost/${c.id}">Edit</a>`].filter(Boolean).join('<br>')}</div></div><div class="reach">${price(c)}</div></div>`).join('')}</div>`;
+  return `${section('community','costs',board()?'<a class="btn main" href="#/edit-cost">Add a payment</a>':'')}<p class="read">Every company your community pays, and every fee owners pay. Owners see each line and each change.</p>
+   ${costs.length?`<div class="two"><div class="card"><p class="soft">Paid from dues</p><p class="big">${dollars(yearly(dues))}</p><p class="soft">a year</p></div>
+     <div class="card"><p class="soft">Fees on top of dues</p><p class="big">${dollars(yearly(own))}</p><p class="soft">a year for one unit, or ${dollars(yearly(own)*units)} if all ${units} pay</p></div></div>
+    <p class="soft">These totals count monthly and yearly amounts only.${unknown?` ${many(unknown,'amount')} ${unknown===1?'is':'are'} not known yet, so the real cost is higher.`:''}</p>
+    ${dues.length?`<h2>Paid from dues</h2>${list(dues)}`:''}${own.length?`<h2>Fees owners pay on top of dues</h2>${list(own)}`:''}`:`<p>${board()?'Nothing listed yet. Start with the management company and any fee owners pay on top of dues.':'The board has not listed any payments yet.'}</p>`}
+   ${board()?'':'<p><a href="#/ask">Ask the board about a payment</a></p>'}
+   ${changes.length?`<details class="card"><summary>${many(changes.length,'change')} so far</summary><ul class="runs">${changes.map(c=>`<li><div><b>${esc(c.payee)}</b>, ${esc(c.purpose)}<br><span class="soft">${{added:'Added at',changed:'Changed to',removed:'Removed, was'}[c.change]} ${price(c)}</span></div><span class="soft">${day(c.created_at)}</span></li>`).join('')}</ul></details>`:''}`},
+ async 'edit-cost'(id){
+  if(!board())throw new Error('board only');
+  const [{costs},{documents}]=await Promise.all([api('GET',`/orgs/${ORG}/costs`),api('GET',`/orgs/${ORG}/documents`)]),c=id?costs.find(x=>x.id===id):{period:'month',paid_by:'dues',amount_cents:null};
+  if(!c)throw new Error('That payment was removed.');
+  return `<div><a href="#/costs">Back to who gets paid</a></div><h1>${id?'Edit payment':'Add a payment'}</h1><form class="card" data-submit="saveCost" data-id="${esc(id??'')}"><div class="two"><label class="f">Who is paid<input name="payee" required maxlength="200" value="${esc(c.payee)}"></label><label class="f">What for<input name="purpose" required maxlength="300" placeholder="Landscaping, bank draft fee" value="${esc(c.purpose)}"></label></div>
+   <fieldset><legend>Who pays it?</legend>${[['dues','The community, out of dues'],['owner','Owners themselves, on top of dues']].map(([k,t])=>`<label class="opt"><input type="radio" name="by" value="${k}" ${c.paid_by===k?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+   <div class="two"><label class="f">Amount in dollars<input name="amount" type="number" min="0" max="20000000" step="0.01" inputmode="decimal" value="${c.amount_cents===null?'':c.amount_cents/100}"></label><label class="f">How often<select name="period">${options([['month','Every month'],['year','Every year'],['use','Each time'],['once','Once']],c.period)}</select></label></div>
+   <p class="soft">For a fee owners pay, enter what one unit pays. If you don't know the amount, leave it empty and owners will see that it isn't known yet.</p>
+   <label class="opt"><input name="sale" type="checkbox" ${c.on_sale?'checked':''}><span>Charged when a unit is sold. It will be listed in resale packets.</span></label>
+   <div class="two"><label class="f">Contract (optional)<select name="doc"><option value="">None</option>${options(documents.filter(d=>!d.board_only).map(d=>[d.id,d.title]),c.document_id)}</select></label><label class="f">Contract ends (optional)<input name="ends" type="date" value="${esc(c.ends_on)}"></label></div>
+   <label class="f">Notes for owners (optional)<textarea name="notes" rows="3" maxlength="2000">${esc(c.notes)}</textarea></label>
+   <div class="row"><button class="main">Save</button>${id?`<button type="button" class="quiet" data-do="dropCost" data-id="${esc(id)}" data-name="${esc(`${c.payee}, ${c.purpose}`)}">Remove</button>`:''}</div></form>`},
+ // ---- selling a unit
+ async resales(){
+  const [{resales:list},{units}]=await Promise.all([api('GET',`/orgs/${ORG}/resales`),board()?api('GET',`/orgs/${ORG}/addresses`):{units:com.lots}]);
+  const wait=list.filter(r=>r.status==='requested'),free=units.filter(l=>!wait.some(r=>r.lot_id===l.id));
+  return `${section('requests','resales')}<p class="read">A buyer needs a certificate from the association, plus its governing documents and budget. Fixlog puts them in one packet. It is free, and there is no rush fee.</p>
+   ${list.map(r=>`<a class="card" href="#/resale/${r.id}"><div class="row between"><h2>${esc(r.address)}</h2>${r.status==='ready'?'<span class="tag ok">Ready</span>':`<span class="tag ${new Date(r.due_at)<Date.now()?'bad':''}">Due ${day(r.due_at)}</span>`}</div><p class="soft">Asked for ${day(r.created_at)}${r.issued_at?`, issued ${day(r.issued_at)}`:''}</p></a>`).join('')}
+   ${free.length?`<form class="card" data-submit="askResale"><h2>${board()?'Start a packet for an owner':'Get a resale packet'}</h2><label class="f">Unit<select name="lot" required>${units.length>1?'<option value="">Choose</option>':''}${options(free.map(l=>[l.id,l.address]))}</select></label><label class="f">Closing date, or anything the board should know (optional)<textarea name="note" rows="3" maxlength="1000"></textarea></label><div><button class="main">${board()?'Start packet':'Ask for the packet'}</button></div></form>`:list.length||units.length?'':'<p>No unit is linked to you yet.</p>'}`},
+ async resale(id){
+  const {resale:r,certificate:c,form:f,hash,intact}=await api('GET','/resales/'+id),back='<a href="#/resales">Back to selling a unit</a>';
+  if(c)return `<div class="row between noprint">${back}<div class="row"><button data-do="print">Print</button><a class="btn main" href="/resales/${id}/packet.zip" download>Download packet</a></div></div>
+   ${intact?'':'<p class="tag bad">This record has been altered since it was issued.</p>'}<p class="soft noprint">The download includes this certificate and the documents listed in it. Buyers usually need a recent one, so if the sale takes months, ask for another. That is free too.</p>
+   <article class="card paper"><h1>Resale certificate</h1><p>${esc(c.association)}<br><b>${esc(c.unit)}</b><br>Issued ${new Date(c.issued_at).toLocaleDateString([],{dateStyle:'long'})}</p>${c.answers.map(a=>`<div><h2>${esc(a.label)}</h2><p class="pre">${esc(a.answer)}</p></div>`).join('')}
+    <div><h2>Fees due because of the sale</h2><p>${c.fees.map(x=>`${esc(x.payee)}, ${esc(x.purpose)}: ${dollars(x.amount_cents)}`).join('<br>')||'None'}</p></div>
+    <div><h2>Documents in this packet</h2><p>${c.papers.map(p=>p.id?`${p.label}: ${esc(p.title)}`:`${p.label}: not included`).join('<br>')}</p></div>
+    <div><h2>Approved for the association by</h2><p>${esc(c.approved_by)}</p></div><div><h2>Charge for this packet</h2><p>None</p></div><p class="soft" style="overflow-wrap:anywhere">Record ${esc(c.id)}<br>Fingerprint ${esc(hash)}</p></article>`;
+  const head=`<div>${back}</div><h1>Resale packet for ${esc(r.address)}</h1>`,note=r.note?`<div class="card"><h2>Note with the request</h2><p class="pre">${esc(r.note)}</p></div>`:'',stop=r.status==='requested'?`<button type="button" class="quiet" data-do="dropResale" data-id="${esc(id)}">Cancel this request</button>`:'';
+  if(!f)return `${head}<div class="card read"><p>${r.status==='cancelled'?'This request was cancelled.':`The board has your request. It is due by <b>${day(r.due_at)}</b>. Your packet will appear here, free of charge.`}</p><div>${stop}</div></div>${note}`;
+  const q=s=>f.questions.filter(x=>x.scope===s).map(x=>`<label class="f">${esc(x.label)}<textarea data-q="${x.key}" rows="2" required maxlength="3000" placeholder="${esc(x.hint)}">${esc(f.saved.answers[x.key])}</textarea></label>`).join('');
+  return `${head}<p class="read">Due by ${day(r.due_at)}. Answer every question, and write None if there is nothing. The buyer relies on these answers, so check each one.</p>${note}
+   ${f.behind||f.violations.length?`<div class="card read"><h2>On record for this unit</h2><p>${[f.behind&&'Marked as behind on assessments.',...f.violations.map(t=>`Open violation: ${esc(t)}`)].filter(Boolean).join('<br>')}</p></div>`:''}
+   <form class="card" data-submit="issueResale" data-id="${esc(id)}"><h2>This unit</h2>${q('unit')}<h2>The whole community</h2><p class="soft">${Object.keys(f.saved.answers).length?'Filled in from your last packet. Update anything that has changed.':'You only write these once. The next packet starts with the same answers.'}</p>${q('all')}
+    <fieldset><legend>Fees due because of the sale</legend><p>${f.fees.map(x=>`${esc(x.payee)}, ${esc(x.purpose)}: ${dollars(x.amount_cents)}`).join('<br>')||'None listed.'}</p><p class="soft">This comes from <a href="#/costs">who gets paid</a>. Fixlog itself charges nothing.</p></fieldset>
+    <fieldset><legend>Documents to include</legend>${f.papers.map(p=>`<label class="f">${esc(p.label)}<select data-paper="${p.key}"><option value="">Not included</option>${options(f.documents.map(d=>[d.id,`${d.title} (${d.folder})`]),f.saved.papers[p.key])}</select></label>`).join('')}<p class="soft">Most sales need all five. Anything left out is named as missing in the packet. Add files under <a href="#/documents">rules and documents</a>.</p></fieldset>
+    <label class="f">Your full name<input name="who" required maxlength="200" autocomplete="name"></label><label class="opt"><input name="ok" type="checkbox" required><span>I checked these answers and I am allowed to approve this for the association.</span></label>
+    <div class="row"><button class="main">Issue packet</button>${stop}</div></form>`},
+ // ---- violations
+ async violations(){
+  const {violations}=await api('GET',`/orgs/${ORG}/violations`),open=violations.filter(x=>x.status!=='done').sort((a,b)=>new Date(a.due_at)-new Date(b.due_at)),closed=violations.filter(x=>x.status==='done');
+  return `${section('requests','violations',board()?'<a class="btn main" href="#/new-violation">Open a violation</a>':'<a class="btn main" href="#/report-rule">Report a rule violation</a>')}
+   ${board()?'':'<p class="soft">Violations the board has opened about your unit.</p>'}${open.map(violationCard).join('')||'<p>No open violations.</p>'}${closed.length?`<h2>Closed</h2>${closed.map(violationCard).join('')}`:''}`},
+ async 'report-rule'(){
+  ticketKey=newId();const [{units},{house_rules}]=await Promise.all([api('GET',`/orgs/${ORG}/addresses`),api('GET',`/orgs/${ORG}/house-rules`)]);
+  return `<div><a href="#/violations">Back to violations</a></div><h1>Report a rule violation</h1><p class="read">The board sees this report and who sent it. Fixlog doesn't show it to the unit you name.</p><form class="card" data-submit="createTicket"><input type="hidden" name="category" value="Report a rule violation"><input type="hidden" name="lot" value="">
+   <label class="f">What happened, in one line<input name="title" required maxlength="200"></label><label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
+   <div class="two"><label class="f">Which unit<select name="about"><option value="">Not sure</option>${options(units.map(u=>[u.id,u.address]))}</select></label><label class="f">Which rule<select name="rule"><option value="">Not sure</option>${options(house_rules.map(r=>[r.id,r.title]))}</select></label></div>
+   <label class="f">When, and anything else the board should know<textarea name="description" rows="4" maxlength="5000"></textarea></label><div><button class="main">Send report</button></div></form>`},
+ async 'new-violation'(from){
+  if(!board())throw new Error('board only');
+  const [{units},{house_rules},report]=await Promise.all([api('GET',`/orgs/${ORG}/addresses`),api('GET',`/orgs/${ORG}/house-rules`),from?api('GET','/tickets/'+from).then(r=>r.ticket):null]);
+  const day=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
+  return `<div><a href="#/${from?`request/${from}`:'violations'}">Back</a></div><h1>Open a violation</h1><p class="read">The unit's owners see this and can reply. It is not emailed, it is not legal notice and it doesn't issue a fine.</p>
+   ${report?`<div class="card"><p><b>From the report: ${esc(report.title)}</b></p>${report.description?`<p class="pre">${esc(report.description)}</p>`:''}<p class="soft">The owners can't see this report or who sent it, so don't name them below.</p></div>`:''}
+   <form class="card" data-submit="openViolation" data-from="${esc(from??'')}"><div class="two"><label class="f">Unit<select name="lot" required><option value="">Choose</option>${options(units.map(u=>[u.id,u.address]),report?.about_lot_id)}</select></label>
+    <label class="f">Rule<select name="rule"><option value="">None of these</option>${options(house_rules.map(r=>[r.id,r.title]),report?.rule_id)}</select></label></div>
+    <label class="f">What is wrong<input name="title" required maxlength="200"></label><label class="f">What needs to happen<textarea name="description" rows="4" required maxlength="5000"></textarea></label>
+    <label class="f">Fix it by<input name="fixby" type="date" required min="${day(0)}" value="${day(14)}" style="max-width:12em"></label><label class="f">Photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label><div><button class="main">Open violation</button></div></form>`},
+ async calendar(){
+  const [{events},{meetings}]=await Promise.all([api('GET',`/orgs/${ORG}/calendar`),api('GET',`/orgs/${ORG}/meetings`)]),months=new Map();
+  for(const d of agendaDays(meetings,events)){const k=new Date(d.at).toLocaleDateString([],{month:'long',year:'numeric'});months.set(k,[...months.get(k)??[],d])}
+  return `${section('community','calendar',board()?'<a class="btn main" href="#/new-event">Add event</a>':'')}${[...months].map(([k,l])=>`<h2>${k}</h2><div class="card" style="padding-block:6px"><div>${l.map(d=>d.html(board())).join('')}</div></div>`).join('')||'<p>Nothing planned.</p>'}`},
+ 'new-event':()=>`<div><a href="#/calendar">Back to the calendar</a></div><h1>Add event</h1><form class="card" data-submit="addEvent"><label class="f">Title<input name="title" required maxlength="200"></label>
+   <div class="two"><label class="f">Starts<input name="starts" type="datetime-local" required></label><label class="f">Ends (optional)<input name="ends" type="datetime-local"></label></div>
+   <label class="f">Where (optional)<input name="place" maxlength="200"></label><label class="f">Details (optional)<textarea name="details" rows="3" maxlength="2000"></textarea></label>
+   <p class="soft">For anything with a vote, make a meeting instead. Meetings show here by themselves.</p><div><button class="main">Add event</button></div></form>`,
+ async contacts(){
+  const {info:c,people}=await api('GET',`/orgs/${ORG}/community`);
+  const lines=[['Emergency',c.emergency&&tel(c.emergency)],['Phone',c.phone&&tel(c.phone)],['Email',c.email&&mail(c.email)],['Address',c.address&&esc(c.address)],['Website',c.website&&`<a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website)}</a>`]].filter(l=>l[1]);
+  return `${section('community','contacts',board()?'':ASK.replace('class="btn"','class="btn main"'))}<div class="cols"><div class="card"><div class="row between"><h2>${esc(c.name)}</h2>${board()?'<a href="#/settings">Edit</a>':''}</div>
+    ${lines.length?`<table><tbody>${lines.map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">No contact details yet.</p>'}${c.about?`<p class="pre">${esc(c.about)}</p>`:''}</div>
+   <div class="card"><h2>Board and staff</h2>${people.length?`<table><tbody>${people.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.role?`<br><span class="soft">${esc(p.role)}</span>`:''}</td><td>${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">Nobody listed yet.</p>'}</div></div><div class="units"><a href="#/directory"><b>Neighbor directory</b><span class="soft">People who chose to be listed</span></a></div>`},
+ async settings(){
+  const v=await api('GET',`/orgs/${ORG}/community`);if(!v.board)throw new Error('board only');
+  const c=v.info,t=(k,n,x='')=>`<label class="f">${n}<input name="${k}" value="${esc(c[k])}" ${x}></label>`;
+  setTimeout(()=>{if(el('people')&&!el('people').children.length)v.people.forEach(addPerson)});
+  return `${section('manage','settings')}<form class="card" data-submit="settings"><h2>About your community</h2>${t('name','Name','required maxlength="200"')}
+    <div class="two">${t('phone','Phone','type="tel" maxlength="50"')}${t('emergency','Emergency phone','type="tel" maxlength="200"')}${t('email','Email','type="email" maxlength="200"')}${t('website','Website','type="url" maxlength="300" placeholder="https://"')}</div>${t('address','Address','maxlength="300"')}
+    <label class="f">About<textarea name="about" rows="4" maxlength="5000">${esc(c.about)}</textarea></label>
+    <fieldset><legend>Board and staff to show owners</legend><div id="people" class="log"></div><div><button type="button" data-do="addPerson">Add a person</button></div></fieldset>
+    <fieldset><legend>Requests</legend><label class="f">Hours to reply before a request is overdue<input name="hours" type="number" min="1" max="720" required value="${c.reply_hours}" style="max-width:8em"></label>
+     <label class="f">Days to finish a new request before it is overdue<input name="days" type="number" min="1" max="365" required value="${c.fix_days}" style="max-width:8em"></label>
+     <label class="f">Types of problem, one per line<textarea name="cats" rows="6">${c.categories.map(esc).join('\n')}</textarea></label></fieldset><div><button class="main">Save details</button></div></form>
+   <form class="card" data-submit="boardList"><h2>Who runs this community in Fixlog</h2><p class="soft">These people can see every request, change settings and run meetings. They sign in with the email listed here.</p>
+    <label class="f">Emails, one per line<textarea name="emails" rows="4" required>${v.board.map(esc).join('\n')}</textarea></label><div><button class="main">Save board</button></div></form>${dataCard(true)}`},
+ communities:()=>`<h1>${me.communities.length?'Your communities':`Welcome, ${esc(me.user.name||me.user.email)}`}</h1>
+   ${me.communities.length?`<div class="card read" style="padding-block:4px"><table><tbody>${me.communities.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="soft">${{board:'Board member',owner:'Owner',proxy:'You hold a proxy here'}[c.role]}</span></td><td style="text-align:right">${c.id===ORG?'<span class="tag ok">Open now</span>':`<button data-do="switchTo" data-id="${esc(c.id)}">Open</button>`}</td></tr>`).join('')}</tbody></table></div>`
+    :`<p class="read">You're not linked to a community yet. If yours already uses Fixlog, ask the board to add ${esc(me.user.email)} to your unit.</p>`}
+   ${me.can_create?`<form class="card" data-submit="createCommunity"><h2>Set up a community</h2><label class="f">Name<input name="name" required maxlength="200"></label>
+    <label class="f">Units, homes or lots, one per line<textarea name="units" rows="7" required placeholder="12 Oak Street"></textarea></label><p class="soft">Each one starts with an equal say in votes. You can set different shares, add owners and adjust the voting rules afterwards. You'll be its first board member.</p><div><button class="main">Set up community</button></div></form>`:''}`,
+ requests:()=>requestList(false),
+ done:()=>requestList(true),
+ new:()=>requestForm(false),
+ ask:()=>requestForm(true),
+ async request(id){
+  const v=await api('GET','/tickets/'+id),t=v.ticket,left=unsent.get(id)??[],breach=t.kind==='violation';
+  markRead(id,v);
+  const facts=breach?`<div id="track">${violationTag(t)}</div><p>${place(t)}, ${esc(t.category)}</p><h2>What needs to happen</h2><p class="pre">${esc(t.description)}</p>${t.rule_text?`<h2>The rule</h2><p class="pre">${esc(t.rule_text)}</p>`:''}
+    <p class="soft">Opened by the board on ${when(t.created_at)}. ${board()?"The unit's owners see this page, except for board-only notes.":'If you fixed it or think this is a mistake, say so below and add a photo.'}</p>
+    ${board()?`${t.report_id?`<p><a href="#/request/${t.report_id}">See the report that led to this</a> <span class="soft">(board only)</span></p>`:''}${t.status==='done'?'':`<div class="row"><button class="main" data-do="closeViolation" data-id="${t.id}" data-outcome="fixed">Mark as fixed</button><button data-do="moveFixBy" data-id="${t.id}" data-now="${fixDay(t)}">Change the date</button><button class="quiet" data-do="closeViolation" data-id="${t.id}" data-outcome="withdrawn">Withdraw it</button></div>`}`:''}`
+   :null;
+  return `<div>${breach?'<a href="#/violations">Back to violations</a>':'<a href="#/requests">Back to requests</a>'}</div><div class="row between"><h1>${esc(t.title)}</h1>${late(t)?'<span class="tag bad">Overdue</span>':''}</div>
+   ${left.length?`<div class="card" role="alert"><h2>${left.length} file${left.length>1?'s have':' has'} not arrived</h2><ul class="log">${left.map(x=>`<li>${esc(x.file.name)} <span class="soft">${esc(x.why)}</span></li>`).join('')}</ul>
+     <p class="soft">Keep this page open until they are sent.</p><div class="row"><button class="main" data-do="resend" data-id="${esc(id)}">Try again</button><button data-do="dropFiles" data-id="${esc(id)}">Remove them</button></div></div>`:''}
+   <div class="card">${facts??`<div id="track">${track(t)}</div><p>${t.category===RULE_REPORT?`About ${esc(t.about_address??'an unnamed unit')}${t.rule_title?`: ${esc(t.rule_title)}`:''}`:`${place(t)}, ${esc(t.category)}`}</p>${t.description?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.description)}</p>`:''}
+    <p class="soft">From ${esc(t.requester_name||t.requester_contact)}. ${t.status==='submitted'?`Reply due by ${when(t.due_at)}. `:''}${t.status!=='done'&&t.fix_by?`${unfinished(t)?'Was due':'Due'} to be finished by ${dated(t.fix_by)}. `:''}Receipt ${esc(t.id.slice(0,8))}.</p>
+    ${board()?`<label class="f">Update status<select data-change="setStatus" data-id="${t.id}">${STEPS.map(s=>`<option value="${s[0]}" ${s[0]===t.status?'selected':''}>${s[1]}</option>`).join('')}</select></label>${t.category===RULE_REPORT?`<div>${t.led_to?`<a href="#/request/${t.led_to}">See the violation opened from this</a>`:`<a class="btn" href="#/new-violation/${t.id}">Open a violation</a>`}</div>`:''}`:''}`}</div>
+   ${breach?'':t.status!=='done'?(board()?`<details class="card"><summary>Move the finish date</summary><form data-submit="moveFinish" data-id="${t.id}"><p class="soft">The person who reported it sees the old date, the new one and your reason.</p>
+     <label class="f">New date<input name="date" type="date" required value="${t.fix_by.slice(0,10)}" style="max-width:12em"></label><label class="f">Why is it moving?<input name="reason" required maxlength="500" placeholder="The part is on order"></label><div><button class="main">Save date</button></div></form></details>`:'')
+    :t.done_at&&Date.now()-new Date(t.done_at)>30*864e5?'':`<details class="card"><summary>Not fixed? Reopen it</summary><form data-submit="reopen" data-id="${t.id}"><label class="f">What is still wrong?<textarea name="reason" rows="3" required maxlength="5000"></textarea></label><div><button class="main">Reopen request</button></div><p class="soft">It goes back to the board and keeps its finish date.</p></form></details>`}
+   <div class="card"><h2>Conversation</h2><ol class="thread" id="thread">${thread(v)}</ol></div>
+   <form class="card" data-submit="reply" data-id="${t.id}" data-key="${newId()}"><label class="f">Write a message<textarea name="body" rows="3" maxlength="5000"></textarea></label>
+    <label class="f">Add photos or video<input name="files" type="file" accept="image/*,video/*" multiple></label>
+    ${board()?`<label class="check"><input name="internal" type="checkbox"> Board only: hide this from ${breach?'the owners':'the person who filed it'}</label>`:''}<div><button class="main">Send</button></div></form>
+   ${v.attachments.length?`<details><summary>Proof of arrival for ${v.attachments.length} file${v.attachments.length>1?'s':''}</summary><ul class="log soft">${v.attachments.map(a=>`<li style="overflow-wrap:anywhere">${esc(a.filename)}, ${size(a.size)}, received ${when(a.created_at)}<br>SHA-256 ${a.sha256}</li>`).join('')}</ul></details>`:''}`},
+ async meetings(){
+  const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),rank={open:0,scheduled:1},list=meetings.filter(m=>m.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||new Date(a.starts_at??0)-new Date(b.starts_at??0));
+  return `${section('meetings','meetings',newMeeting())}${list.map(meetingCard).join('')||'<p>No meetings are planned.</p>'}`},
+ async past(){
+  const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),list=meetings.filter(m=>['closed','adjourned'].includes(m.status)).sort((a,b)=>new Date(b.starts_at??0)-new Date(a.starts_at??0));
+  return `${section('meetings','past',newMeeting())}${list.map(meetingCard).join('')||'<p>No past meetings yet.</p>'}`},
+ async voting(){
+  const all=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(v=>v.items.length),at=s=>all.filter(v=>v.meeting.status===s);
+  const head=v=>`<div class="row between"><p><a href="#/meeting/${v.meeting.id}">${esc(v.meeting.title)}</a>${v.meeting.starts_at?`<span class="soft">, ${when(v.meeting.starts_at)}</span>`:''}</p>${trialTag(v)}</div>`;
+  const group=(title,list,f)=>list.length?`<h2>${title}</h2>${list.map(v=>head(v)+f(v)).join('')}`:'';
+  return section('meetings','voting',newMeeting())+(group('Open now',at('open'),v=>`${toCheckIn(v).map(l=>`<div class="row between"><span>${esc(l.address)} is not checked in</span>${checkInBtn(v,l)}</div>`).join('')}${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`)
+   +group('Coming up',at('scheduled'),v=>v.items.map(i=>itemCard(v,i)).join(''))
+   +group('Decided',at('closed').reverse(),v=>v.items.map(i=>itemCard(v,i)).join(''))||'<p>Nothing to vote on yet. Items appear here once a meeting has an agenda.</p>')},
+ async proxies(){
+  const list=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(live);
+  const row=(v,l)=>l.via==='proxy'?`<div class="row between"><span>${esc(l.address)} <span class="soft">You hold this proxy, ${scopeText(l.proxy)}</span></span><a href="#/proxy/${l.proxy.id}">View</a></div>`
+   :`<div class="row between"><span>${esc(l.address)}</span>${l.given?'':v.proxy_closed?'<span class="soft">No proxy signed</span>':signLink(v,l,'Sign a proxy')}</div>${l.given?givenRow(v,l):''}`;
+  return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, plus paper ones entered at the front desk.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
+   ${list.map(v=>`<div class="card"><div><h2>${esc(v.meeting.title)}</h2>${v.meeting.starts_at?`<p class="soft">${when(v.meeting.starts_at)}</p>`:''}</div>${v.is_board?'':v.lots.map(l=>row(v,l)).join('')||'<p class="soft">No units are linked to your account.</p>'}${v.proxy_closed?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>${v.proxies?onFile(v):''}`).join('')||'<p>No meetings are planned.</p>'}`},
+ async meeting(id){
+  const v=await api('GET','/meetings/'+id),m=v.meeting,q=v.quorum,open=m.status==='open',live=open||m.status==='scheduled',canProxy=live&&!v.proxy_closed;
+  const tools=[m.status==='scheduled'&&'<button class="main" data-do="act" data-act="open">Open meeting</button>',
+   open&&!q.met&&q.has_next_step&&'<button data-do="act" data-act="adjourn">Adjourn, no quorum</button>',open&&'<button data-do="act" data-act="close">Close meeting</button>'].filter(Boolean);
+  const unit=l=>{const who=l.via==='proxy'?` <span class="soft">by proxy, ${scopeText(l.proxy)}</span>`:'',btn=open&&!l.blocked&&!l.checked_in;
+   return `<div class="row between"><span>${esc(l.address)}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?'<span class="tag ok">Checked in</span>':''}
+     ${btn?checkInBtn(v,l):''}${l.via==='proxy'?`<a href="#/proxy/${l.proxy.id}">View proxy</a>`:''}
+     ${l.via==='owner'&&!l.given&&canProxy?signLink(v,l,"Can't make it? Sign a proxy"):''}</span></div>
+    ${l.given?givenRow(v,l):''}`};
+  return `<div><a href="#/meetings">Back to meetings</a></div><div class="row between"><h1>${esc(m.title)}</h1><span class="tag ${open?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>
+   ${m.starts_at?`<p>${when(m.starts_at)}</p>`:''}
+   <div class="card">${quorumView(q)}${open&&!q.met&&q.has_next_step?'<p class="soft">Without quorum, the meeting can be adjourned to one with a lower requirement.</p>':''}</div>
+   ${v.is_board&&tools.length?`<div class="card"><h2>Run the meeting</h2><div class="row">${tools.join('')}<a class="btn" href="#/desk/${m.id}">Front desk</a></div></div>`:''}
+   ${v.can_simulate&&open?`<form class="card" data-submit="simulate"><h2>Test tool: simulate attendance</h2><div class="row"><label>Random units to check in <input name="count" type="number" min="1" value="${Math.ceil(q.units_total/5)}" required style="width:6em"></label><button>Check them in</button></div></form>`:''}
+   ${v.is_board?(v.lots.length&&live?`<div class="card"><div class="row between"><p>To check in, vote or sign a proxy for your own unit, use resident view.</p>${toResident('Go to resident view')}</div></div>`:''):`<div class="card"><h2>Your units</h2>${v.lots.map(unit).join('')||'<p class="soft">No units are linked to your account.</p>'}${live&&v.proxy_closed&&v.lots.length?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>`}
+   ${v.proxies&&live?onFile(v):''}
+   ${v.items.length?`<div class="row between"><h2>Agenda</h2>${trialTag(v)}</div>`:''}
+   ${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`},
+ async desk(id){
+  const v=await api('GET',`/meetings/${id}/desk`),m=v.meeting;
+  setTimeout(()=>filterDesk());
+  return `<div><a href="#/meeting/${id}">Back to the meeting</a></div><h1>Front desk</h1>
+   ${m.status==='scheduled'?'<p>The meeting has not started. You can enter paper proxies now, and check people in once it is open.</p><div><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
+   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft">Online votes are set to trial. If ballots collected here are official, turn online voting off in Voting rules before the meeting opens, so the two are not mixed.</p>':''}
+   <div class="card" id="deskq">${quorumView(v.quorum)}</div>
+   <div class="desk"><label class="f">Find a unit or owner<input id="find" type="search" autocomplete="off" value="${esc(deskFind)}" data-input="find"></label></div>
+   <div class="units" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
+ async deskunit(key){
+  const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET',`/meetings/${mid}/desk`),x=v.units.find(y=>y.id===lot),m=v.meeting,p=x?.proxy,open=m.status==='open';
+  if(!x)throw new Error('Unit not found.');
+  const hid=`data-id="${esc(mid)}" data-key="${esc(lot)}"`,done=!['open','scheduled'].includes(m.status);
+  const also=p&&x.seat?.method==='proxy'?v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&y.proxy.holder.toLowerCase()===p.holder.toLowerCase()):[];
+  const quorumOnly=x.seat?.method==='proxy'&&p?.scope==='quorum',left=v.items.filter(i=>!x.voted.includes(i.id)&&!i.counted&&!(isEl(i)&&!i.candidates.length));
+  const marks=(i,told)=>isEl(i)?`<fieldset><legend>${esc(i.title)}</legend>${told?`<label class="opt"><input type="checkbox" class="told" data-item="${i.id}" value="${esc(JSON.stringify(told))}"><span>${esc(choiceText(i,told))}</span></label><p class="soft">Set by the owner on the proxy.</p>`:`<p class="soft">${i.method==='ranked'?'Tap people in the order ranked on the paper.':`Tap up to ${i.seats}.`}</p>${ballotBox(i,i.id)}`}</fieldset>`:`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
+  return `<div><a href="#/desk/${mid}">Back to the front desk</a></div><div class="row between"><h1>${esc(x.address)}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Checked in</span>':''}</div>
+   <p>${x.owners.length?`Owner on file: ${x.owners.map(esc).join(', ')}`:'No owner on file. Check ownership against your records.'}</p>
+   ${p?`<p>${esc(p.holder)} holds a ${p.source==='paper'?'paper ':''}proxy, ${scopeText(p)}. <a href="#/proxy/${p.id}">View</a></p>`:''}
+   ${done?`<p>This meeting is ${esc(m.status)}.</p>`:''}
+   ${x.seat?`<div class="card"><div class="row between"><p>${x.seat.method==='simulated'?'Checked in by the test tool':`Here ${x.seat.method==='proxy'?'by proxy':'as owner'}${x.seat.attendee?`: ${esc(x.seat.attendee)}`:''}${x.seat.desk?'':', from their phone'}`}</p>${open&&!x.voted.length?`<button data-do="deskUndo" ${hid} data-what="checkin/undo" data-ask="Undo this check-in?">Undo check-in</button>`:''}</div>
+     ${open&&x.seat.method==='proxy'?`<form class="row" data-submit="deskIn" ${hid}><input type="hidden" name="as" value="owner"><label class="f">The owner is here after all? Their name<input name="name" required maxlength="200"></label><button>Switch to owner</button></form>`:''}
+     ${also.length&&open?`<p>${esc(p.holder)} also holds proxies for ${also.map(y=>esc(y.address)).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-name="${esc(x.seat.attendee||p.holder)}">Check in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
+    :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Check in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name=""><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
+      <label class="f">Name of the person here<input name="name" required maxlength="200" autocomplete="off"></label><p class="soft">Check who they are before you check them in.</p><div><button class="main">Check in</button></div></form>`:''}
+   ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Paper ballot</h2>
+      ${x.voted.length?`<p>${left.length?`Voted on ${x.voted.length} of ${v.items.length} items.`:'Nothing left to vote on.'}</p>`:''}
+      ${quorumOnly?'<p>This proxy counts toward quorum only, so there is no vote to enter.</p>':!v.quorum.met?'<p>Voting opens once quorum is met.</p>':left.map(i=>marks(i,x.seat.method==='proxy'?toldOf(p,i):null)).join('')+(left.length?'<p class="soft">Leave an item unmarked if it is blank on the ballot.</p><div><button class="main">Save ballot</button></div>':'')}
+      ${x.desk_votes?`<div><button type="button" data-do="deskUndo" ${hid} data-what="vote/undo" data-ask="Remove the ballot entered here?">Entered wrong? Remove ballot</button></div>`:''}</form>`:''}
+   ${done?'':`<details class="card"><summary>Enter a paper proxy</summary><form data-submit="deskProxy" ${hid}>
+      ${p?`<label class="opt"><input type="checkbox" name="replace" required><span>This one is newer than the proxy ${esc(p.holder)} holds, signed ${new Date(p.signed_at).toLocaleDateString([],{dateStyle:'medium'})}. Replace it.</span></label>`:''}
+      ${v.proxy_closed?'<label class="opt"><input type="checkbox" name="received" required><span>We received this paper before the meeting started.</span></label>':''}
+      <label class="f">Owner who signed it<input name="signature" required maxlength="200" autocomplete="off"></label><label class="f">Date on it<input name="signed" type="date" required></label>
+      <div class="two"><label class="f">Proxy's name<input name="pname" required maxlength="200" autocomplete="off"></label><label class="f">Proxy's email, if they use Fixlog<input name="pemail" type="email" maxlength="200" autocomplete="off"></label></div>
+      <fieldset><legend>What may they do?</legend><label class="opt"><input type="radio" name="scope" value="full" checked data-change="scope"><span>Attend and vote</span></label><label class="opt"><input type="radio" name="scope" value="quorum" data-change="scope"><span>Count toward quorum only</span></label></fieldset>
+      ${v.items.length?`<fieldset id="how"><legend>Instructions on the paper</legend>${instruct(v.items,'They decide')}</fieldset>`:''}
+      <div><button class="main">Save proxy</button></div><p class="soft">Keep the paper. It is the original.</p></form></details>`}
+   ${p&&!done?`<div><button data-do="deskUndo" ${hid} data-what="proxy/cancel" data-ask="Has the owner told you they are cancelling this proxy?">Owner is cancelling the proxy</button></div>`:''}`},
+ async sign(key){
+  const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET','/meetings/'+mid),l=v.lots.find(x=>x.id===lot&&x.via==='owner');
+  if(!l)throw new Error('That unit is not linked to your account.');
+  if(v.proxy_closed)throw new Error(`New proxies are closed: ${v.proxy_closed}.`);
+  return `<div><a href="#/meeting/${mid}">Back to the meeting</a></div><h1>Sign a proxy for ${esc(l.address)}</h1>
+   <p>Someone you trust attends <b>${esc(v.meeting.title)}</b>${v.meeting.starts_at?` on ${when(v.meeting.starts_at)}`:''} in your place. If it is adjourned, this covers the continuation too.</p>
+   ${l.given?`<p class="tag">This replaces your proxy to ${esc(l.given.holder)}.</p>`:''}
+   <form class="card" data-submit="signProxy" data-id="${mid}" data-key="${esc(lot)}">
+    <div class="two"><label class="f">Their full name<input name="pname" required maxlength="200"></label><label class="f">Their email<input name="pemail" type="email" required maxlength="200"></label></div>
+    <p class="soft">They need to sign in with this email to act for you.</p>
+    <fieldset><legend>What may they do?</legend>
+     <label class="opt"><input type="radio" name="scope" value="full" checked data-change="scope"><span>Attend and vote for me</span></label>
+     <label class="opt"><input type="radio" name="scope" value="quorum" data-change="scope"><span>Count me toward quorum only, with no vote</span></label></fieldset>
+    ${v.items.length?`<fieldset id="how"><legend>How should they vote?</legend>${instruct(v.items,'They decide')}
+     <p class="soft">Fixlog holds them to your choices. They and the board can see what you pick. If someone you ranked drops out, your other choices still count.</p></fieldset>`:''}
+    <label class="f">Your full name, as your signature<input name="signature" required maxlength="200" autocomplete="name"></label>
+    <label class="opt"><input name="agree" type="checkbox" required><span>I own ${esc(l.address)}, and typing my name above is my signature on this proxy.</span></label>
+    <div><button class="main">Sign and file proxy</button></div><p class="soft">You can cancel or replace it from the meeting page. It expires after ${many(v.proxy_months,'month')}.</p></form>`},
+ async proxy(id){
+  const v=await api('GET','/proxies/'+id),p=v.proxy,d=x=>new Date(x).toLocaleString([],{dateStyle:'long',timeStyle:'short'});
+  return `<div class="row between noprint"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Print</button></div>
+   ${v.active?'':'<p class="tag bad">This proxy is no longer active. It was cancelled, replaced or has expired.</p>'}${v.intact?'':'<p class="tag bad">This record has been altered since it was signed.</p>'}
+   <article class="card paper"><h1>Proxy</h1><p>${esc(p.association)}</p>
+    <p>I, <b>${esc(p.owner)}</b>, an owner of <b>${esc(p.unit)}</b>, appoint <b>${esc(p.holder)}</b>${p.holder_email?` (${esc(p.holder_email)})`:''} as my proxy for the meeting <b>${esc(p.meeting)}</b>${p.meeting_starts?`, set for ${d(p.meeting_starts)}`:''}, and for any continuation if it is adjourned.</p>
+    <p>${p.scope==='quorum'?'My proxy may attend so that my unit counts toward quorum. My proxy may not vote.':'My proxy may attend and vote for my unit'+(p.items.some(i=>i.choice)?' as follows:':' as they see fit.')}</p>
+    ${p.scope!=='quorum'&&p.items.some(i=>i.choice)?`<table><tbody>${p.items.map(i=>`<tr><td>${esc(i.title)}</td><td>${!i.choice?'As they see fit':Array.isArray(i.choice)?i.choice.map((n,k)=>`${i.method==='ranked'?`${k+1}. `:''}${esc(n)}`).join('<br>'):`Vote ${i.choice}`}</td></tr>`).join('')}</tbody></table>`:''}
+    <p>I may cancel this proxy at any time. It replaces any earlier proxy for this meeting and expires on ${new Date(p.expires_at).toLocaleDateString([],{dateStyle:'long'})}.</p>
+    ${p.source==='paper'?`<p><b>Copy of a paper proxy</b> signed by ${esc(p.owner)}, dated ${new Date(p.signed_on+'T12:00').toLocaleDateString([],{dateStyle:'long'})}. Entered by ${esc(p.entered_by)} on ${d(p.entered_at)}. The signed paper is the original.</p>`
+     :`<p>Signed electronically by <b>${esc(p.owner)}</b> (${esc(p.owner_email)}) on ${d(p.signed_at)}.</p><div class="lines"><div>Owner's signature and date, if also signing on paper</div><div>Received by the Secretary, date and time</div></div>`}
+    <p class="soft" style="overflow-wrap:anywhere">Record ${esc(p.id)}<br>Fingerprint ${esc(v.hash)}</p></article>`},
+ async units(){
+  const {units}=await api('GET',`/orgs/${ORG}/units`),total=units.reduce((s,u)=>s+u.share_pct,0);
+  return `${section('manage','units')}
+   <p>${units.length} units, with shares adding up to ${+total.toFixed(3)}%.</p>
+   <details class="card"><summary>Set ownership shares</summary><form data-submit="shares"><label class="f">One unit per line, then a comma and its share in percent<textarea name="list" rows="8" required placeholder="Unit 101, 0.9615"></textarea></label>
+    <p class="soft">If every unit has an equal say, leave this alone. Otherwise copy the shares from your governing documents. All units together must come to 100%.</p><div><button class="main">Save shares</button></div></form></details>
+   <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}">${esc(u.address)}</a><br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
+     <td>${u.owners.map(esc).join('<br>')||'<span class="soft">None</span>'}<br><button class="quiet" style="padding:0" data-do="editOwners" data-id="${esc(u.id)}" data-name="${esc(u.address)}" data-owners="${esc(u.owners.join(', '))}">Edit</button></td>
+     <td><input type="checkbox" style="width:22px;height:22px" aria-label="${esc(u.address)} is current on assessments" ${u.good_standing?'checked':''} data-change="standing" data-id="${esc(u.id)}"></td></tr>`).join('')}</tbody></table></div>`},
+ async rules(){
+  const {rules:r}=await api('GET',`/orgs/${ORG}/rules`),box=(k,t)=>`<label class="opt"><input type="checkbox" name="${k}" ${r[k]?'checked':''}><span>${t}</span></label>`;
+  setTimeout(()=>{if(el('steps')&&!el('steps').children.length)r.quorum_steps.forEach(addStep)});
+  return `${section('manage','rules')}<p>Change these when your bylaws change. They lock while a meeting is open, and finished meetings keep their results.</p>
+   <form class="card" data-submit="rules"><fieldset><legend>Quorum for new meetings</legend><div id="steps" class="log"></div><div><button type="button" data-do="addStep">Add a reduced step</button></div>
+     ${box('quorum_strict','Quorum takes more than this percentage, so landing exactly on it is not enough')}</fieldset>
+    <fieldset><legend>Proxies and voters</legend><label class="f">Months a signed proxy lasts<input name="proxy_months" type="number" min="1" max="60" required value="${r.proxy_months}" style="max-width:8em"></label>${box('proxies_before_start','Proxies must be filed before the meeting starts')}${box('require_current','Only units current on assessments can attend and vote')}</fieldset>
+    <fieldset><legend>Online voting</legend>${[['off','Off: use Fixlog for attendance, proxies and quorum only'],['trial','Trial: people vote here, and results are marked as not binding'],['binding','Binding: votes here are official. Your bylaws or certificate of formation need to allow it']].map(([k,t])=>`<label class="opt"><input type="radio" name="online_voting" value="${k}" ${r.online_voting===k?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+    <div><button class="main">Save rules</button></div></form>`},
+ async audit(){
+  const [{entries,more},{ok}]=await Promise.all([api('GET',`/orgs/${ORG}/audit`),api('GET','/audit/verify')]);
+  return `${section('manage','audit')}<p>Who did what, newest first. It shows that a unit voted, not how.</p><div><span class="tag ${ok?'ok':'bad'}">${ok?'Checked: nothing has been altered':'Warning: this log has been altered'}</span></div>
+   ${entries.length?`<div class="card"><table><tbody id="auditlog">${auditRows(entries)}</tbody></table>${more?`<div><button data-do="olderAudit" data-before="${entries.at(-1).id}">Show older</button></div>`:''}</div>`:'<p>Nothing recorded yet.</p>'}`},
+ async 'new-meeting'(){
+  const {rules}=await api('GET',`/orgs/${ORG}/rules`);
+  setTimeout(()=>{if(el('steps')&&!el('steps').children.length){rules.quorum_steps.forEach(addStep);addItem()}});
+  return `<div><a href="#/meetings">Back to meetings</a></div><h1>New meeting</h1><form class="card" data-submit="createMeeting">
+   <label class="f">Title<input name="title" required maxlength="200"></label>
+   <label class="f">Starts<input name="starts" type="datetime-local" required></label><p class="soft">This is also the deadline for proxies if your rules set one. Fixlog does not send the meeting notice yet.</p>
+   <fieldset><legend>Agenda items to vote on</legend><div id="agenda" class="log"></div><div class="row"><button type="button" data-do="addItem">Add a yes or no vote</button><button type="button" data-do="addElection">Add an election</button></div></fieldset>
+   <fieldset><legend>Quorum</legend><div id="steps" class="log"></div><div><button type="button" data-do="addStep">Add a reduced step</button></div>
+    <p class="soft">Each reduced step applies if the meeting before it is adjourned for lack of quorum.</p></fieldset>
+   <div><button class="main">Create meeting</button></div></form>`},
+};
+function addItem(kind='motion'){el('agenda').insertAdjacentHTML('beforeend',`<div class="card item" data-kind="${kind}"><label class="f">${kind==='election'?'What is being elected?':'Item'}<input class="ititle" maxlength="300" ${kind==='election'?'required placeholder="Elect one board member"':''}></label>
+  ${kind==='election'?`<div class="two"><label class="f">Seats to fill<input class="iseats" type="number" min="1" max="12" value="1" required data-change="seats"></label><label class="f">Counted by<select class="imethod"><option value="plurality">Most votes wins</option><option value="ranked">Ranked choice</option></select></label></div><p class="soft">Ranked choice is for one seat. The method can't change once the meeting is created.</p>
+   <label class="f">Candidates so far, one per line (optional)<textarea class="icands" rows="3"></textarea></label><p class="soft">Owners can nominate themselves or a neighbor until you close nominations or open the meeting.</p>`
+  :`<label class="f">Needs<select class="irule">${Object.entries(RULES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></label>`}<div><button type="button" class="quiet" data-do="removeItem">Remove</button></div></div>`)}
+function addStep(v){const box=el('steps');if(box.children.length>=5)return toast('Five steps is the most a meeting can have.',true);
+  box.insertAdjacentHTML('beforeend',`<div class="row"><label><span></span> <input type="number" min="0.01" max="100" step="any" required value="${v??''}" style="width:6em"> %</label><button type="button" class="quiet" data-do="removeStep">Remove</button></div>`);labelSteps()}
+const labelSteps=()=>[...el('steps').children].forEach((r,i)=>{r.querySelector('span').textContent=i?`After adjournment ${i}`:'To start';r.querySelector('button').hidden=i===0});
+
+/* ---------- actions ---------- */
+const route=()=>{const [p,id]=location.hash.replace(/^#\//,'').split('/');return pages[p]?[p,id]:['home']};
+const here=()=>`/meetings/${route()[1]}`;
+const actions={
+ logout:async()=>{await api('POST','/auth/logout');me=com=ORG=null;location.hash='#/home';await boot()},
+ setView:async b=>{view=b.dataset.view;keepView();if(!BOTH.includes(route()[0]))location.hash='#/home';await boot()},
+ resend:async b=>{const id=b.dataset.id,list=unsent.get(id)??[];unsent.delete(id);let failed=0;
+  for(const x of list)failed+=await upload(id,[x.file],x.internal,()=>toast(`Sending ${x.file.name}`));await render();if(failed)toast('Still not arriving. Check your connection and try again.',true);else toast('All files received.')},
+ dropFiles:async b=>{unsent.delete(b.dataset.id);await render()},
+ dropPerson:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Their details are deleted from this unit.',ok:'Remove'}))return;await api('DELETE','/people/'+b.dataset.id);await render();toast('Removed.')},
+ closeViolation:async b=>{const fixed=b.dataset.outcome==='fixed';if(!await ask({title:fixed?'Mark this as fixed?':'Withdraw this violation?',body:fixed?'The violation is closed and the owners can see it was fixed.':'The violation is closed as withdrawn. The record stays.',ok:fixed?'Mark as fixed':'Withdraw'}))return;
+  await api('POST',`/violations/${b.dataset.id}/close`,{outcome:b.dataset.outcome});await render();toast('Violation closed.')},
+ moveFixBy:async b=>{const d=await ask({title:'Change the date',body:'The owners will see the new date.',input:'Fix it by',type:'date',value:b.dataset.now,ok:'Save date'});if(!d)return;await api('POST',`/violations/${b.dataset.id}/fix-by`,{fix_by:d});await render();toast('Date changed.')},
+ tryAs:async b=>{await api('POST','/auth/dev',{try:b.dataset.as});location.hash='#/home';await boot()},
+ addStep:()=>addStep(),
+ addItem:()=>addItem(),
+ addElection:()=>addItem('election'),
+ removeItem:b=>b.closest('.item').remove(),
+ editOwners:async b=>{const v=await ask({title:`Owners of ${b.dataset.name}`,body:`Now: ${b.dataset.owners||'none'}. Enter every owner's email, separated by commas. Co-owners share one vote.`,input:'Emails',optional:true,ok:'Save owners'});if(v===null)return;
+  await api('PATCH','/units/'+encodeURIComponent(b.dataset.id),{owners:v.split(',').map(x=>x.trim()).filter(Boolean)});await render();toast('Owners saved.')},
+ removeStep:d=>{d.parentElement.remove();labelSteps()},
+ act:async b=>{const a=b.dataset.act;
+  let body;
+  if(a==='close'&&!await ask({title:'Close this meeting?',body:'Check-in and voting end now, and the results are saved. A closed meeting cannot be reopened.',ok:'Close meeting'}))return;
+  if(a==='adjourn'){const at=await ask({title:'Adjourn for lack of quorum?',body:'This meeting ends, and a new one is created with the lower quorum. Proxies already signed carry over. Under many bylaws the owners present make this decision.',input:'The new meeting starts',type:'datetime-local',ok:'Adjourn'});if(!at)return;body={starts_at:iso(at)}}
+  const r=await api('POST',`${here()}/${a}`,body);if(r.next_meeting_id)location.hash='#/meeting/'+r.next_meeting_id;else await render()},
+ checkin:async b=>{await api('POST',`/meetings/${b.dataset.meeting}/checkin`,{lot_id:b.dataset.lot});await render()},
+ cancelProxy:async b=>{if(!await ask({title:`Cancel the proxy for ${b.dataset.name}?`,body:'That person can no longer act for your unit. Votes they have already cast stay as they are.',ok:'Cancel proxy'}))return;
+  await api('POST',`/meetings/${b.dataset.meeting}/proxy/cancel`,{lot_id:b.dataset.lot});await render();toast('Proxy cancelled.')},
+ olderAudit:async b=>{const {entries,more}=await api('GET',`/orgs/${ORG}/audit?before=${b.dataset.before}`);el('auditlog').insertAdjacentHTML('beforeend',auditRows(entries));if(more)b.dataset.before=entries.at(-1).id;else b.remove()},
+ print:()=>print(),
+ addPerson:()=>addPerson(),
+ dropCost:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Owners will still see in the list of changes that it was here and what it cost.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/costs/${b.dataset.id}`);location.hash='#/costs';toast('Removed.')},
+ dropResale:async b=>{if(!await ask({title:'Cancel this request?',body:'You can ask again any time.',ok:'Cancel request'}))return;await api('POST',`/resales/${b.dataset.id}/cancel`);location.hash='#/resales';toast('Request cancelled.')},
+ removePerson:b=>b.closest('.person').remove(),
+ switchTo:async b=>{localStorage.setItem('community',b.dataset.id);location.hash='#/home';await boot()},
+ remove:async b=>{if(!await ask({title:`Remove "${b.dataset.name}"?`,body:'Nobody will see it any more. The audit log keeps a record that it was here.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/${b.dataset.what}/${b.dataset.id}`);await render();toast('Removed.')},
+ openFromDesk:async()=>{await api('POST',`/meetings/${route()[1]}/open`);await render()},
+ deskUndo:async b=>{if(!await ask({title:b.dataset.ask,body:'This is recorded in the audit log.',ok:'Yes'}))return;await api('POST',`/meetings/${b.dataset.id}/desk/${b.dataset.what}`,{lot_id:b.dataset.key});await render();toast('Done.')},
+ deskAlso:async b=>{const lots=JSON.parse(b.dataset.lots);for(const lot_id of lots)await api('POST',`/meetings/${b.dataset.id}/desk/checkin`,{lot_id,as:'proxy',name:b.dataset.name});await render();toast(`${lots.length} more checked in.`)},
+ acceptCandidate:async b=>{await api('POST',`/candidates/${b.dataset.id}/accept`);await render();toast('Added to the ballot.')},
+ dropCandidate:async b=>{const {id,name}=b.dataset,mine='me' in b.dataset,asked='asked' in b.dataset;
+  const v=await ask(mine?{title:'Withdraw from this election?',body:'Your name comes off the ballot.',ok:'Withdraw'}:asked?{title:`Turn down ${name}?`,body:'The nomination is dropped. Only the person who made it will notice.',ok:'Turn down'}:{title:`Take ${name} off the ballot?`,body:'Owners will see their name with this reason.',input:'Reason',ok:'Remove'});if(!v)return;
+  await api('POST',`/candidates/${id}/remove`,{reason:mine?undefined:asked?'Turned down':v});await render();toast('Done.')},
+ statement:async b=>{const v=await ask({title:'Your statement',body:'Everyone who can vote sees this.',input:'Statement',value:b.dataset.now,optional:true,ok:'Save'});if(v===null)return;await api('PATCH','/candidates/'+b.dataset.id,{statement:v});await render();toast('Statement saved.')},
+ nominations:async b=>{await api('POST',`/items/${b.dataset.id}/nominations`,{open:'open' in b.dataset});await render();toast('Saved.')},
+ countVotes:async b=>{if(!await ask({title:'End voting and count?',body:`${b.dataset.title}: ${many(Number(b.dataset.n),'unit')} voted. Nobody can vote on this afterwards, and everyone will see the result.`,ok:'Count votes'}))return;await api('POST',`/items/${b.dataset.id}/count`);await render();toast('Votes counted.')},
+ vote:async b=>{const {item,lot,name,title,choice}=b.dataset;if(!await ask({title:`Vote ${choice} for ${name}?`,body:`${title}. A vote cannot be changed once cast.`,ok:`Vote ${choice}`}))return;
+  await api('POST',`/items/${item}/vote`,{lot_id:lot,choice});await render();toast('Vote recorded.')},
+};
+const submits={
+ savePerson:async f=>{const {unit,id}=f.dataset,body={...Object.fromEntries(['name','relation','phone','email'].map(k=>[k,f[k].value])),...Object.fromEntries(['share_name','share_phone','share_email'].map(k=>[k,f[k].checked]))};
+  await api(id?'PATCH':'POST',id?`/people/${id}`:`/units/${encodeURIComponent(unit)}/people`,body);await render();toast('Saved.')},
+ mailing:async f=>{await api('PATCH',`/units/${encodeURIComponent(f.dataset.id)}/mailing`,{mailing:f.mailing.value});toast('Address saved.')},
+ saveEntry:async f=>{const {what,id}=f.dataset;await api(id?'PUT':'POST',`/orgs/${ORG}/${what}${id?`/${id}`:''}`,Object.fromEntries(['topic','title','body','source'].filter(k=>f[k]).map(k=>[k,f[k].value])));location.hash='#/documents';toast('Saved.')},
+ saveCost:async f=>{const {id}=f.dataset,by=document.querySelector('[name=by]:checked').value;await api(id?'PUT':'POST',`/orgs/${ORG}/costs${id?`/${id}`:''}`,{payee:f.payee.value,purpose:f.purpose.value,amount:f.amount.value===''?null:Number(f.amount.value),period:f.period.value,paid_by:by,on_sale:f.sale.checked,document_id:f.doc.value||null,ends_on:f.ends.value||null,notes:f.notes.value});location.hash='#/costs';toast('Saved.')},
+ askResale:async f=>{const r=await api('POST',`/units/${encodeURIComponent(f.lot.value)}/resale`,{note:f.note.value});location.hash='#/resale/'+r.id;toast(board()?'Packet started.':'Sent to the board.')},
+ issueResale:async f=>{const get=k=>Object.fromEntries([...document.querySelectorAll(`[data-${k}]`)].map(x=>[x.dataset[k],x.value]));
+  if(!await ask({title:'Issue this packet?',body:"The owners can download it straight away, and it can't be changed afterwards.",ok:'Issue packet'}))return;
+  await api('POST',`/resales/${f.dataset.id}/issue`,{answers:get('q'),papers:get('paper'),name:f.who.value,confirm:f.ok.checked});await render();scrollTo(0,0);toast('Packet issued.')},
+ openViolation:async f=>{const files=[...f.files.files],r=await api('POST',`/orgs/${ORG}/violations`,{lot_id:f.lot.value,rule_id:f.rule.value||null,title:f.title.value,description:f.description.value,fix_by:f.fixby.value,report_id:f.dataset.from||null});
+  const failed=await upload(r.id,files,false,t=>toast(t));location.hash='#/request/'+r.id;
+  if(failed)toast(`Opened, but ${failed} of ${files.length} files did not arrive. You can send them again here.`,true);
+  else toast(r.owners?'Violation opened.':'Opened, but no owner is linked to this unit yet, so nobody there can see it.',!r.owners)},
+ castBallot:async f=>{const {id,key,name,told}=f.dataset,box=document.querySelector(`#i-${id} form[data-key="${CSS.escape(key)}"] .ballot`),choice=told?JSON.parse(told):ballotOf(box);
+  if(!choice)throw new Error('Choose someone, or Abstain.');
+  const text=told?'As the owner instructed':choice==='abstain'?'Abstain':picked(box).map((b,n)=>`${box.dataset.ranked!==undefined?`${n+1}. `:''}${b.dataset.label}`).join(', ');
+  if(!await ask({title:`Cast this ballot for ${name}?`,body:`${text}. A ballot cannot be changed once cast.`,ok:'Cast ballot'}))return;
+  await api('POST',`/items/${id}/vote`,{lot_id:key,choice});await render();toast('Ballot cast.')},
+ nominate:async f=>{const self=document.querySelector(`#i-${f.dataset.id} [name=self]:checked`)?.value==='1';
+  const r=await api('POST',`/items/${f.dataset.id}/candidates`,{name:f.name.value,statement:f.statement.value,self});await render();toast(r.status==='proposed'?'Sent to the board, who will check with them.':'Added to the ballot.')},
+ announce:async f=>{await api('POST',`/orgs/${ORG}/announcements`,{title:f.title.value,body:f.body.value,pinned:f.pinned.checked});location.hash='#/announcements';toast('Announcement posted.')},
+ addEvent:async f=>{await api('POST',`/orgs/${ORG}/calendar`,{title:f.title.value,starts_at:iso(f.starts.value),ends_at:iso(f.ends.value),place:f.place.value,details:f.details.value});location.hash='#/calendar';toast('Event added.')},
+ addDocs:async f=>{const files=[...f.files.files],failed=[],where=`/orgs/${ORG}/documents?folder=${encodeURIComponent(f.folder.value.trim())}${f.private.checked?'&board_only=1':''}`;
+  for(const x of files){toast(`Sending ${x.name}`);try{if(x.size>MAX_MB*1048576)throw new Error('too large');await retry(()=>{const d=new FormData();d.append('file',x);return send('POST',where,{body:d})})}catch(e){failed.push(`${x.name} (${e.message})`)}}
+  await render();if(failed.length)toast(`Not added: ${failed.join(', ')}`,true);else toast(`${many(files.length,'document')} added.`)},
+ settings:async f=>{await api('PATCH',`/orgs/${ORG}/community`,{...Object.fromEntries(['name','phone','emergency','email','website','address','about'].map(k=>[k,f[k].value])),reply_hours:Number(f.hours.value),fix_days:Number(f.days.value),categories:f.cats.value.split('\n').map(x=>x.trim()).filter(Boolean),
+   people:[...document.querySelectorAll('.person')].map(p=>Object.fromEntries([...p.querySelectorAll('input')].map(i=>[i.dataset.k,i.value])))});await boot();toast('Details saved.')},
+ boardList:async f=>{const emails=f.emails.value.split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(!emails.includes(me.user.email)&&!await ask({title:'Take yourself off the board?',body:'You will lose access to every board page as soon as you save.',ok:'Take me off'}))return;
+  await api('PUT',`/orgs/${ORG}/board`,{emails});if(!emails.includes(me.user.email))location.hash='#/home';await boot();toast('Board saved.')},
+ createCommunity:async f=>{const r=await api('POST','/communities',{name:f.name.value,units:f.units.value.split('\n').map(x=>x.trim()).filter(Boolean)});localStorage.setItem('community',r.id);view='board';keepView();location.hash='#/settings';await boot();toast('Your community is ready. Add its details here.')},
+ dev:async f=>{await api('POST','/auth/dev',{email:f.email.value.trim().toLowerCase(),name:f.fullname.value.trim()});await boot()},
+ createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
+  const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
+  try{say('Sending');
+   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value,description:f.description.value,category:f.category.value,lot_id:f.lot.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
+   // The request is saved from here on. Files that fail are kept on its page, so nobody files it twice.
+   const failed=await upload(receipt.ticket_id,files,false,say);
+   location.hash='#/request/'+receipt.ticket_id;
+   if(failed)toast(`Your request was saved, but ${failed} of ${files.length} files did not arrive. You can send them again here.`,true);
+   else toast(`Request received${files.length?` with ${files.length} file${files.length>1?'s':''}`:''}.`)
+  }finally{say(was)}},
+ reply:async f=>{const id=f.dataset.id,body=f.body.value.trim(),files=[...f.files.files],internal=!!f.internal?.checked;
+  if(!body&&!files.length){f.body.focus();throw new Error('Write a message or choose a photo first.')}
+  if(body)await retry(()=>api('POST',`/tickets/${id}/messages`,{body,internal,client_id:f.dataset.key}));
+  f.body.value='';const failed=files.length?await upload(id,files,internal,t=>toast(t)):0;await render();
+  if(failed)toast(`${failed} of ${files.length} files did not arrive. You can send them again here.`,true);else toast('Sent.')},
+ moveFinish:async f=>{await api('POST',`/tickets/${f.dataset.id}/fix-by`,{fix_by:f.date.value,reason:f.reason.value});await render();toast('Date moved.')},
+ reopen:async f=>{await api('POST',`/tickets/${f.dataset.id}/reopen`,{reason:f.reason.value});await render();toast('Request reopened.')},
+ simulate:async f=>{const r=await api('POST',`/dev${here()}/simulate`,{count:Number(f.count.value)});await render();toast(`${r.checked_in} units checked in.`)},
+ createMeeting:async f=>{const r=await api('POST',`/orgs/${ORG}/meetings`,{title:f.title.value,starts_at:iso(f.starts.value),quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),
+  items:[...document.querySelectorAll('.item')].map(x=>x.dataset.kind==='election'?{title:x.querySelector('.ititle').value.trim(),kind:'election',method:x.querySelector('.imethod').value,seats:Number(x.querySelector('.iseats').value),candidates:x.querySelector('.icands').value.split('\n').map(n=>n.trim()).filter(Boolean)}:{title:x.querySelector('.ititle').value.trim(),rule:x.querySelector('.irule').value}).filter(x=>x.title)});location.hash='#/meeting/'+r.id},
+ signProxy:async f=>{const picked=name=>document.querySelector(`input[name=${name}]:checked`).value,scope=picked('scope');
+  const told=scope==='full'?instructions():{};
+  const r=await api('POST',`/meetings/${f.dataset.id}/proxy`,{lot_id:f.dataset.key,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,instructions:told,signature:f.signature.value,agree:f.agree.checked});
+  location.hash='#/proxy/'+r.id;toast('Proxy signed and filed.')},
+ deskIn:async f=>{const as=document.querySelector('form[data-submit=deskIn] [name=as]:checked')?.value??f.as.value;
+  await api('POST',`/meetings/${f.dataset.id}/desk/checkin`,{lot_id:f.dataset.key,as,name:f.name.value});await render();toast('Checked in.')},
+ deskVote:async f=>{const votes={...Object.fromEntries([...document.querySelectorAll('form[data-submit=deskVote] input:checked')].map(x=>[x.dataset.item,x.className==='told'?JSON.parse(x.value):x.value])),...boxesIn('form[data-submit=deskVote]')};
+  if(!Object.keys(votes).length)throw new Error('Mark at least one item.');
+  await api('POST',`/meetings/${f.dataset.id}/desk/vote`,{lot_id:f.dataset.key,votes});deskFind='';location.hash='#/desk/'+f.dataset.id;toast('Ballot saved.')},
+ deskProxy:async f=>{const scope=document.querySelector('input[name=scope]:checked').value;
+  await api('POST',`/meetings/${f.dataset.id}/desk/proxy`,{lot_id:f.dataset.key,signature:f.signature.value,signed_on:f.signed.value,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,replace:!!f.replace?.checked,received_in_time:!!f.received?.checked,
+   instructions:scope==='full'?instructions():{}});await render();toast('Paper proxy saved.')},
+ shares:async f=>{const units=f.list.value.split('\n').map(x=>x.trim()).filter(Boolean).map((line,n)=>{const m=line.match(/^(.+?)[,\t]\s*([\d.]+)\s*%?$/);if(!m)throw new Error(`Line ${n+1} should look like: Unit 101, 0.9615`);return {address:m[1].trim(),share_pct:Number(m[2])}});
+  const r=await api('PUT',`/orgs/${ORG}/units`,{units});await render();toast(`Shares saved for ${r.updated+r.added} units.`)},
+ rules:async f=>{await api('PATCH',`/orgs/${ORG}/rules`,{quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),online_voting:document.querySelector('input[name=online_voting]:checked').value,proxy_months:Number(f.proxy_months.value),
+  ...Object.fromEntries(['quorum_strict','proxies_before_start','require_current'].map(k=>[k,f[k].checked]))});toast('Rules saved.')},
+};
+const changes={
+ // A phone or email makes no sense without a name, so the boxes keep each other in step.
+ share:c=>{const [n,...rest]=['share_name','share_phone','share_email'].map(k=>c.form.querySelector(`[name=${k}]`));if(c===n&&!n.checked)rest.forEach(x=>x.checked=false);else if(c.checked)n.checked=true},
+ seats:n=>{const m=n.closest('.item').querySelector('.imethod'),one=n.value==='1';m.querySelector('[value=ranked]').disabled=!one;if(!one)m.value='plurality'},
+ nominee:r=>{const n=r.form.querySelector('[name=name]');if(r.value&&!n.value)n.value=me.user.name??'';else if(!r.value&&n.value===me.user.name)n.value=''},
+ deskWho:r=>{const n=r.form.querySelector('[name=name]');n.value=r.dataset.name},
+ scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
+ standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
+ setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
+// A form field named "title" or "files" shadows form.title, so handlers get the named fields plus the form's dataset.
+const fields=f=>Object.assign(Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x])),{dataset:f.dataset});
+async function busy(btn,fn){if(btn)btn.disabled=true;try{await fn()}catch(e){fail(e)}finally{if(btn)btn.disabled=false}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b?.tagName==='A')e.preventDefault();if(b?.dataset.do==='pick')return pick(b);if(b)busy(b,()=>actions[b.dataset.do](b))});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-submit]');if(f){e.preventDefault();busy(e.submitter,()=>submits[f.dataset.submit](fields(f)))}});
+document.addEventListener('input',e=>{if(e.target.dataset.input==='find'){deskFind=e.target.value;filterDesk()}else if(e.target.dataset.input==='library')filterLibrary(e.target.value)});
+document.addEventListener('change',e=>{const s=e.target.closest('[data-change]');if(s)busy(s,()=>changes[s.dataset.change](s))});
+
+/* ---------- shell ---------- */
+// Warns when this page and the server come from different versions. Never reloads by itself, so nothing typed is lost.
+let firstVersion;
+async function checkVersion(){
+  let v;try{v=await api('GET','/version')}catch(e){if(e.status!==404)return;v={restart_needed:true}} // a server too old to have /version
+  firstVersion??=v.running;
+  const old=v.running!==firstVersion;
+  el('stale').hidden=!v.restart_needed&&!old;
+  el('stale').innerHTML=v.restart_needed?'<b>Fixlog was updated and needs a restart.</b> Some pages may not work until then. If you run it: press Ctrl+C in its terminal, then <code>npm start</code>.'
+   :old?'<b>Fixlog was updated.</b> Finish what you are typing, then <a href="" onclick="location.reload();return false">refresh this page</a>.':'';
+}
+// address, name, icon, pages that belong to it. A new area of the app gets a line here once it has something in it.
+// Icons for the links in the side menu's sections. These and the wrench below are from Feather (MIT License, Copyright (c)
+// 2013-2023 Cole Bemis, https://github.com/feathericons/feather). The other main icons were drawn for Fixlog.
+const ICONS={
+ requests:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+ done:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
+ violations:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+ resales:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><path d="M7 7h.01"/>',
+ meetings:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+ voting:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+ proxies:'<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M17 11l2 2 4-4"/>',
+ past:'<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1zM10 12h4"/>',
+ announcements:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+ calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ documents:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+ contacts:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+ costs:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+ settings:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+ units:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',
+ rules:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+ audit:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'};
+// My unit (residents) and Manage (board) share the last place, so nothing else moves when someone switches views.
+const TABS=[
+ ['home','Home','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',['home']],
+ ['requests','Requests','<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',['requests','done','request','new','ask','violations','report-rule','new-violation','resales','resale']],
+ ['meetings','Meetings','<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',['meetings','voting','proxies','past','meeting','new-meeting','sign','proxy','desk','deskunit']],
+ ['announcements','Community','<path d="M5 20V6l7-3v17M12 9h7v11M3 20h18M8 9v0M8 13v0M15.500 13v0M15.500 16v0"/>',['announcements','new-announcement','documents','calendar','new-event','contacts','directory','edit-rule','edit-info','costs','edit-cost']],
+ ['unit','My unit','<path d="M6 21V4h12v17M3 21h18M14 12v1"/>',['unit']],
+ ['settings','Manage','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',['settings','units','rules','audit','unit']]];
+// Pages that only make sense for the board, and pages that work in both views (so switching can stay on them).
+const BOARD_ONLY=['settings','units','rules','audit','new-meeting','new-announcement','new-event','edit-rule','edit-info','new-violation','desk','deskunit','edit-cost'];
+const BOTH=['home','requests','done','violations','meetings','voting','proxies','past','meeting','announcements','documents','calendar','contacts','directory','communities','costs','resales'];
+const myTabs=()=>!com?[]:TABS.filter(t=>t[0]==='settings'?board():t[0]==='unit'?member()&&!board():member()||['home','meetings'].includes(t[0]));
+/* ---------- side menu ---------- */
+const WIDE=matchMedia('(min-width:1000px)'); // room to keep the menu open beside the page; below this it opens over it
+const folded=()=>new Set((localStorage.getItem('folded')??'').split(',').filter(Boolean));
+const pinText=on=>on?'Collapse menu':'Keep menu open';
+function sideMenu(){
+  const tabs=myTabs(),mine=new Set(tabs.map(t=>t[0])),shut=folded(),pinned=WIDE.matches&&localStorage.getItem('menu')==='open';
+  const groups=Object.entries(SECTIONS).filter(([,[,links]])=>links.some(([h])=>mine.has(h)));
+  return `<aside class="side ${pinned?'pinned':''}" id="side"><div class="panel"><button class="pin" data-side="pin" aria-expanded="${pinned}" aria-label="${pinText(pinned)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="label">${pinText(pinned)}</span></button>
+   <nav aria-label="Main"><div class="tabs">${tabs.map(t=>`<a href="#/${t[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${t[2]}</svg><span class="label">${t[1]}</span>${t[0]==='announcements'?'<span class="count" id="news" hidden></span><i class="dot"></i>':''}</a>`).join('')}</div>
+   <div class="more">${groups.map(([k,[name,links]])=>`<section><button class="fold" data-side="fold" data-group="${k}" aria-expanded="${!shut.has(k)}" aria-controls="group-${k}">${name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><div id="group-${k}" ${shut.has(k)?'hidden':''}>${links.map(([h,t])=>`<a href="#/${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[h]??''}</svg>${t}</a>`).join('')}</div></section>`).join('')}</div></nav></div></aside>`}
+function pin(on,remember){const side=el('side');if(!side)return;const b=side.querySelector('.pin');
+  side.classList.toggle('pinned',on);b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',pinText(on));b.querySelector('.label').textContent=pinText(on);
+  if(!on)tuck();if(remember)localStorage.setItem('menu',on?'open':'')}
+// Closes the menu even though the pointer or focus is still on it. It opens again once they leave and come back.
+function tuck(){const p=el('side')?.querySelector('.panel');if(p){p.classList.add('shut');p.scrollTop=0}}
+const untuck=()=>{const p=el('side')?.querySelector('.panel');if(p){p.classList.remove('shut');if(!p.parentNode.classList.contains('pinned'))p.scrollTop=0}};
+document.addEventListener('click',e=>{
+  const side=el('side'),b=e.target.closest('[data-side]');if(!side)return;
+  if(b?.dataset.side==='pin')return pin(!side.classList.contains('pinned'),WIDE.matches);
+  if(b){const open=b.getAttribute('aria-expanded')!=='true',shut=folded();b.setAttribute('aria-expanded',open);el('group-'+b.dataset.group).hidden=!open;shut[open?'delete':'add'](b.dataset.group);localStorage.setItem('folded',[...shut].join(','));return}
+  if(!WIDE.matches&&side.classList.contains('pinned')&&(!side.contains(e.target)||e.target.closest('a')))pin(false);
+});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;if(!WIDE.matches&&el('side')?.classList.contains('pinned'))pin(false);else if(!el('side')?.classList.contains('pinned'))tuck()});
+document.addEventListener('mouseout',e=>{const p=e.target.closest?.('.panel');if(p&&!p.contains(e.relatedTarget))untuck()});
+document.addEventListener('focusout',e=>{const p=e.target.closest?.('.panel');if(p&&!p.contains(e.relatedTarget))untuck()});
+WIDE.addEventListener('change',()=>{pin(WIDE.matches&&localStorage.getItem('menu')==='open');untuck()});
+let turn=0,shown=null;
+async function render(){
+  if(!me)return;const mine=++turn,[p,id]=com?route():['communities'],key=p+'/'+(id??'');let html;
+  const other=com?.can_board&&!board()?'<button class="main" data-do="setView" data-view="board">Go to board view</button>':'';
+  if(com&&!board()&&BOARD_ONLY.includes(p))html=`<div class="card"><p>${other?'This page is part of board view.':'Only the board can open this page.'}</p><div class="row">${other}<a class="btn" href="#/home">Go home</a></div></div>`;
+  else try{html=await pages[p](id)}catch(e){if(mine!==turn)return;fail(e);if(!me)return;html=`<div class="card"><p>This page could not be loaded.${other?' It may only be open to the board.':''}</p><div class="row">${other}<a class="btn" href="#/home">Go home</a></div></div>`}
+  if(mine!==turn||!me)return; // a newer page was opened while this one loaded
+  el('main').innerHTML=html;
+  const tab=myTabs().find(t=>t[3].includes(p))??TABS[0];
+  document.title=com&&p!=='communities'?`${tab[1]} - ${com.name}`:'Fixlog';
+  const at='#/'+p,area='#/'+tab[0];
+  document.querySelectorAll('.side a').forEach(a=>{const h=a.getAttribute('href'),on=p!=='communities'&&(h===at||h===area&&!!a.closest('.tabs'));on?a.setAttribute('aria-current',h===at?'page':'true'):a.removeAttribute('aria-current')});
+  if(shown!==key){scrollTo(0,0);shown=key}
+}
+addEventListener('hashchange',()=>{checkVersion();render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepView();checkVersion()}});
+addEventListener('focus',keepView);
 async function boot(){
-  try{const me=await api('GET','/me');shell(me)}catch{loginView()}
+  checkVersion();
+  try{me=await api('GET','/me')}catch(e){me=null;if(e.status!==401)fail(e);return loginView().catch(fail)}
+  shown=null;
+  com=me.communities.find(c=>c.id===localStorage.getItem('community'))??me.communities[0]??null;ORG=com?.id;
+  view=com?.can_board?(board()?'board':'resident'):null;
+  const others=me.communities.length>1||me.can_create;
+  el('app').innerHTML=`<header class="${board()?'as-board':''}"><div class="bar"><a class="logo" href="#/home">${esc(com?.name??'Fixlog')}</a>${com&&others?'<a class="soft" href="#/communities">Switch</a>':''}
+   <div class="who"><span title="Signed in as ${esc(me.user.email)}">${esc(me.user.name||me.user.email)}</span>${com?.can_board?`<div class="view" role="group" aria-label="View">${[['resident','Resident'],['board','Board']].map(([k,t])=>`<button data-do="setView" data-view="${k}" aria-pressed="${k===view}">${t}</button>`).join('')}</div>`:''}<button class="quiet" data-do="logout">Log out</button></div></div></header>
+   <div class="shell">${com?sideMenu():''}<main id="main"></main></div>`;
+  if(com&&member())api('GET',`/orgs/${ORG}/announcements`).then(r=>setNews(r.announcements.filter(a=>a.is_new).length)).catch(()=>{});
+  await render();
 }
 async function loginView(){
   const cfg=await api('GET','/config');
-  $.innerHTML=`<div class="card"><b>Sign in</b><div id="g"></div>${cfg.devLogin?`<p class="muted">Dev login (Google not configured). First user becomes board.</p>
-   <input id="em" placeholder="email"><input id="nm" placeholder="name"><button onclick="dev()">Dev login</button>`:''}</div>`;
-  if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google)return;clearInterval(t);
+  el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>Sign in</h1><p>Report problems, reach your board and vote, all in one place.</p><div id="g"></div>
+   ${cfg.devLogin?`${cfg.demo?`<h2>Look around the demo</h2><div class="row"><button class="main" data-do="tryAs" data-as="owner">Try as owner</button><button data-do="tryAs" data-as="board">Try as board</button></div><h2>Or sign in as anyone</h2>`:''}<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div>
+   <p class="soft">${cfg.demo?'Development sign-in, used because Google is not set up. The first person to sign in runs the demo community.':'Test sign-in, used because Google is not set up. It has no password, so Fixlog only answers on this computer. Do not share it online until Google sign-in is on.'}</p></form>`:''}</div></main>`;
+  if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google||!el('g'))return;clearInterval(t);
     google.accounts.id.initialize({client_id:cfg.googleClientId,callback:r=>api('POST','/auth/google',{credential:r.credential}).then(boot).catch(fail)});
-    google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',size:'large'})},200)}
+    google.accounts.id.renderButton(el('g'),{theme:'outline',size:'large'})},200);
+    setTimeout(()=>{if(!window.google&&el('g'))el('g').innerHTML='<p>Google sign-in did not load. Check your connection, or turn off any ad blocker for this page, then refresh.</p>'},8000)}
 }
-window.dev=()=>api('POST','/auth/dev',{email:em.value.trim().toLowerCase(),name:nm.value}).then(boot).catch(fail);
-function shell(me){
-  $.innerHTML=`<div class="row"><span>${esc(me.user.name||me.user.email)} (${me.user.role})</span><button onclick="api('POST','/auth/logout').then(boot)">Log out</button></div>
-  <nav><button onclick="go('requests')">Requests</button><button onclick="go('meetings')">Meetings</button></nav><div id="main"></div>`;
-  go(tab);
-}
-window.go=t=>{tab=t;meetingId=null;(t==='requests'?requests:meetings)()};
-const main=()=>document.getElementById('main');
-
-async function requests(){
-  const {tickets}=await api('GET',`/orgs/${ORG}/tickets`);
-  main().innerHTML=`<div class="card"><b>New request</b><br><input id="t" placeholder="What's broken?" style="width:90%">
-   <textarea id="d" placeholder="Details" style="width:90%"></textarea><input id="f" type="file" accept="image/*,video/*" multiple capture="environment">
-   <button onclick="submitReq()">Submit</button><div id="rc"></div></div>`+
-   tickets.map(t=>`<div class="card"><b>${esc(t.title)}</b> <span class="muted">${esc(t.status)}${t.escalated_at?' · ESCALATED':''}</span><br>
-   <span class="muted">respond by ${new Date(t.due_at).toLocaleString()}</span></div>`).join('');
-}
-window.submitReq=async()=>{try{
-  const {receipt}=await api('POST',`/orgs/${ORG}/tickets`,{title:t.value,description:d.value});let n=0,msg='';
-  if(f.files.length){const fd=new FormData();for(const x of f.files)fd.append('file',x);
-    const r=await fetch(`/tickets/${receipt.ticket_id}/attachments`,{method:'POST',body:fd});const j=await r.json();
-    if(!r.ok)throw new Error(j.error);n=j.receipt.received.length;msg=j.receipt.received.map(x=>esc(x.filename)+' ✓ '+x.sha256.slice(0,8)).join('<br>')}
-  document.getElementById('rc').innerHTML=`<p>Receipt: <b>${receipt.ticket_id.slice(0,8)}</b>, ${n} file(s) received<br>${msg}</p>`;setTimeout(requests,2500)}catch(e){fail(e)}};
-
-async function meetings(){
-  const {meetings:ms}=await api('GET',`/orgs/${ORG}/meetings`);
-  main().innerHTML=ms.map(m=>`<div class="card"><b>${esc(m.title)}</b> <span class="muted">${m.status}</span>
-   <button onclick="openMeeting('${m.id}')">Open</button></div>`).join('')||'<p>No meetings.</p>';
-}
-window.openMeeting=async id=>{meetingId=id;const v=await api('GET','/meetings/'+id);const m=v.meeting,qr=v.quorum;
-  const pct=Math.min(100,Math.round(qr.present/qr.total*100));
-  main().innerHTML=`<button onclick="go('meetings')">&larr; Back</button><h3>${esc(m.title)} <span class="muted">${m.status}</span></h3>
-  <div class="card"><b>Quorum</b>: ${qr.present}/${qr.total} lots present (${pct}%), need ${qr.required_pct}% ${qr.met?'✅ met':'❌ not met'}
-   <div class="bar ${qr.met?'ok':''}"><i style="width:${pct}%"></i></div>
-   ${qr.has_next_step?`<p class="muted">If quorum fails the meeting can be adjourned to a reduced requirement.</p>`:''}</div>
-  ${v.is_board?`<div class="card row"><b>Board</b> <button onclick="act('open')">Open</button><button onclick="act('close')">Close</button><button onclick="act('adjourn')">Adjourn (no quorum)</button></div>`:''}
-  <div class="card"><b>Your lots</b>${v.lots.map(l=>`<div class="row">${esc(l.address)} <span class="muted">(${l.via})</span>
-    ${l.checked_in?'✓ checked in':`<button onclick="checkin('${l.id}')">Check in</button>`}
-    ${l.via==='owner'?`<button onclick="proxy('${l.id}')">Assign proxy</button>`:''}</div>`).join('')||'<p class="muted">No lots assigned.</p>'}</div>
-  ${v.items.map(i=>`<div class="card"><b>${esc(i.title)}</b><br>Yes ${i.tally.yes} · No ${i.tally.no} · Abstain ${i.tally.abstain} ${i.tally.yes+i.tally.no?(i.passed?'→ passing':'→ failing'):''}
-   ${v.lots.filter(l=>l.checked_in&&!i.voted_lots.includes(l.id)).map(l=>`<div class="row">${esc(l.address)}:
-    ${['yes','no','abstain'].map(c=>`<button onclick="vote('${i.id}','${l.id}','${c}')">${c}</button>`).join('')}</div>`).join('')}</div>`).join('')}`};
-const re=()=>openMeeting(meetingId);
-window.act=n=>api('POST',`/meetings/${meetingId}/${n}`).then(r=>r.next_meeting_id?openMeeting(r.next_meeting_id):re()).catch(fail);
-window.checkin=l=>api('POST',`/meetings/${meetingId}/checkin`,{lot_id:l}).then(re).catch(fail);
-window.vote=(i,l,c)=>api('POST',`/items/${i}/vote`,{lot_id:l,choice:c}).then(re).catch(fail);
-window.proxy=l=>{const e=prompt('Proxy holder email:');if(e)api('POST',`/meetings/${meetingId}/proxy`,{lot_id:l,proxy_email:e}).then(()=>alert('Proxy assigned')).catch(fail)};
 boot();
 </script></body></html>
