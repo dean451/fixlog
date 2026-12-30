@@ -22,7 +22,7 @@ It can't replace a management company on its own yet:
 | Dues by square footage, each unit's balance, and who is behind | Real bank payments and autopay (test mode works in the demo) |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
 
-Until those exist, an association still needs a bookkeeper and an attorney.
+Until those exist, an association still needs a bookkeeper and an attorney. The full plan is in [ROADMAP.md](ROADMAP.md).
 
 ## Try it
     npm install && npm start      # http://localhost:3000
