@@ -65,6 +65,13 @@ summary{cursor:pointer;font-weight:600;color:var(--ink)}details[open]>summary{ma
 .log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 /* calendar */
 .day{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.day:first-child{border-top:0}.day time{display:grid;text-align:center;line-height:1.15;font-size:.8rem;color:var(--soft)}.day time b{font-size:1.35rem;font-weight:600}
+/* month view of meetings */
+.month{gap:16px}.month h2{font-size:1.4rem}.month table{table-layout:fixed;border-collapse:separate;border-spacing:6px}.month th{padding:0 0 4px;border:0;text-align:center}
+.month td{height:104px;padding:8px;border:1px solid var(--line);border-radius:12px;background:#fff}.month td.out{background:none;border-color:transparent}
+.month .num{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.month .past .num{color:var(--soft)}.month .today .num{box-shadow:inset 0 0 0 2px var(--act);color:var(--act)}
+.month td.has{background:var(--tint);border:2px solid var(--act);padding:7px}.month .has .num{background:var(--act);color:#fff;box-shadow:none}.month td.has.past{background:var(--ground);border-color:#b9c4d0}.month .has.past .num{background:var(--soft)}.month .has.today .num{outline:2px solid var(--act);outline-offset:2px}
+.month td a{display:block;margin-top:6px;color:var(--acth);font-size:.82rem;font-weight:600;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}.month td a:hover{text-decoration:underline}.month td a span{display:block;font-weight:400}
+@media(max-width:640px){.month{padding:14px 10px}.month table{border-spacing:3px}.month td,.month td.has{height:58px;padding:4px 0;position:relative}.month .num{margin:auto}.month td a{margin:3px auto 0;width:8px;height:8px;border-radius:50%;background:var(--act);overflow:hidden;color:transparent}.month .past a{background:var(--soft)}.month td a:only-of-type::after{content:"";position:absolute;inset:0}}
 .subs{display:flex;gap:24px;border-bottom:1px solid var(--line);overflow-x:auto}.subs a{padding:9px 0 10px;color:var(--soft);text-decoration:none;white-space:nowrap;font-size:.95rem;border-bottom:2px solid transparent}.subs a:hover{color:var(--ink)}.subs a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--act)}
 dialog{border:0;border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32px));color:var(--text);box-shadow:0 20px 50px #1b253340}dialog::backdrop{background:#1b253380}
 #toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:480px;margin:auto;padding:13px 18px;border-radius:12px;background:var(--ink);color:#fff;z-index:5;box-shadow:0 10px 30px #1b253340}#toast.bad{background:var(--bad)}
@@ -249,6 +256,17 @@ function agendaDays(meetings,events){
 function setNews(n){const c=el('news');if(c){c.hidden=!n;c.textContent=n;c.setAttribute('aria-label',`${n} new`)}}
 const newsCard=(a,edit)=>`<article class="card"><div class="row between"><h2>${esc(a.title)}</h2><span class="row">${a.pinned?'<span class="tag">Pinned</span>':''}${a.is_new?'<span class="tag new">New</span>':''}</span></div><p class="pre">${esc(a.body)}</p>
   <div class="row between soft"><span>${a.author?`${esc(a.author)}, `:''}${when(a.created_at)}</span>${edit?`<button class="quiet" data-do="remove" data-what="announcements" data-id="${a.id}" data-name="${esc(a.title)}">Remove</button>`:''}</div></article>`;
+// A month at a time, with every meeting's day filled in. Past meetings stay on it, in grey.
+let monthShown=null,monthMeetings=[];
+function monthView(){
+  const now=new Date(),first=monthShown??new Date(now.getFullYear(),now.getMonth(),1),key=d=>new Date(d).toDateString(),days=new Map();
+  for(const m of monthMeetings)if(m.starts_at)days.set(key(m.starts_at),[...days.get(key(m.starts_at))??[],m]);
+  const cell=i=>{const d=new Date(first.getFullYear(),first.getMonth(),i);if(d.getMonth()!==first.getMonth())return '<td class="out"></td>';
+    const list=(days.get(key(d))??[]).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),today=key(d)===key(now),past=!today&&d<now;
+    return `<td class="${list.length?'has':''} ${today?'today':''} ${past?'past':''}" ${today?'aria-current="date"':''}><time class="num" datetime="${d.toLocaleDateString('en-CA')}">${i}</time>${list.map(m=>`<a href="#/meeting/${m.id}" title="${esc(m.title)}" aria-label="${esc(`${m.title}, ${when(m.starts_at)}`)}">${esc(m.title)}<span>${clock(m.starts_at)}</span></a>`).join('')}</td>`};
+  const start=1-first.getDay(),weeks=Math.ceil((first.getDay()+new Date(first.getFullYear(),first.getMonth()+1,0).getDate())/7),names=[...Array(7)].map((_,i)=>new Date(2023,0,i+1)); // 1 January 2023 was a Sunday
+  return `<section class="card month" id="month" aria-label="Meeting calendar"><div class="row between"><h2 aria-live="polite">${first.toLocaleDateString([],{month:'long',year:'numeric'})}</h2><div class="row"><button data-do="month" data-by="-1" aria-label="Previous month">&larr;</button><button data-do="month" data-by="0">Today</button><button data-do="month" data-by="1" aria-label="Next month">&rarr;</button></div></div>
+   <table><thead><tr>${names.map(d=>`<th scope="col" aria-label="${d.toLocaleDateString([],{weekday:'long'})}">${d.toLocaleDateString([],{weekday:'short'})}</th>`).join('')}</tr></thead><tbody>${[...Array(weeks)].map((_,w)=>`<tr>${[...Array(7)].map((_,i)=>cell(start+w*7+i)).join('')}</tr>`).join('')}</tbody></table></section>`}
 const newMeeting=()=>board()?'<a class="btn main" href="#/new-meeting">New meeting</a>':'';
 const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
 const live=v=>['open','scheduled'].includes(v.meeting.status);
@@ -609,7 +627,8 @@ const pages={
    ${v.attachments.length?`<details><summary>Proof of arrival for ${v.attachments.length} file${v.attachments.length>1?'s':''}</summary><ul class="log soft">${v.attachments.map(a=>`<li style="overflow-wrap:anywhere">${esc(a.filename)}, ${size(a.size)}, received ${when(a.created_at)}<br>SHA-256 ${a.sha256}</li>`).join('')}</ul></details>`:''}`},
  async meetings(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),rank={open:0,scheduled:1},list=meetings.filter(m=>m.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||new Date(a.starts_at??0)-new Date(b.starts_at??0));
-  return `${section('meetings','meetings',newMeeting())}${list.map(meetingCard).join('')||'<p>No meetings are planned.</p>'}`},
+  monthMeetings=meetings;
+  return `${section('meetings','meetings',newMeeting())}${monthView()}${list.map(meetingCard).join('')||'<p>No meetings are planned.</p>'}`},
  async past(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),list=meetings.filter(m=>['closed','adjourned'].includes(m.status)).sort((a,b)=>new Date(b.starts_at??0)-new Date(a.starts_at??0));
   return `${section('meetings','past',newMeeting())}${list.map(meetingCard).join('')||'<p>No past meetings yet.</p>'}`},
@@ -767,6 +786,8 @@ const actions={
  dropPerson:async b=>{if(!await ask({title:`Remove ${b.dataset.name}?`,body:'Their details are deleted from this unit.',ok:'Remove'}))return;await api('DELETE','/people/'+b.dataset.id);await render();toast('Removed.')},
  closeViolation:async b=>{const fixed=b.dataset.outcome==='fixed';if(!await ask({title:fixed?'Mark this as fixed?':'Withdraw this violation?',body:fixed?'The violation is closed and the owners can see it was fixed.':'The violation is closed as withdrawn. The record stays.',ok:fixed?'Mark as fixed':'Withdraw'}))return;
   await api('POST',`/violations/${b.dataset.id}/close`,{outcome:b.dataset.outcome});await render();toast('Violation closed.')},
+ month:async b=>{const by=Number(b.dataset.by),now=new Date(),at=by&&monthShown||now;monthShown=by?new Date(at.getFullYear(),at.getMonth()+by,1):null;
+  el('month').outerHTML=monthView();el('month').querySelector(`[data-by="${by}"]`).focus()},
  moveFixBy:async b=>{const d=await ask({title:'Change the date',body:'The owners will see the new date.',input:'Fix it by',type:'date',value:b.dataset.now,ok:'Save date'});if(!d)return;await api('POST',`/violations/${b.dataset.id}/fix-by`,{fix_by:d});await render();toast('Date changed.')},
  tryAs:async b=>{await api('POST','/auth/dev',{try:b.dataset.as});location.hash='#/home';await boot()},
  addStep:()=>addStep(),
