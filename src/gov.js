@@ -2,6 +2,7 @@ import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import fstatic from '@fastify/static';
 import { OAuth2Client } from 'google-auth-library';
+import { toAnswer } from './occupancy.js';
 import { countElection, METHODS, MAX_CANDIDATES } from './election.js';
 
 const CHOICES = ['yes', 'no', 'abstain'];
@@ -33,7 +34,7 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 // undefined = not a valid date, null = none given
 const date = (s) => { if (s === undefined || s === null || s === '') return null; const d = new Date(s); return typeof s === 'string' && !isNaN(d) ? d.toISOString() : undefined; };
 
-export async function registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies }) {
+export async function registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies }) {
   const devMode = !googleClientId && process.env.NODE_ENV !== 'production';
   await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false,
     // Google's sign-in button needs to know which site it is on, and may open a popup that reports back here.
@@ -70,6 +71,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
   // Demo only: the first person to sign in runs the demo community, and everyone gets a free unit there, so there is
   // something to try. In a real community the board links people to units and names the next board.
   async function joinDemo(address, lead = true) {
+    if (await one('SELECT id FROM occupants WHERE email=$1 AND removed_at IS NULL', [address])) return; // listed by an owner, so not one themselves
     if (lead) for (const o of await q('SELECT id FROM orgs WHERE created_by IS NULL'))
       if (!(await one('SELECT email FROM org_board WHERE org_id=$1 LIMIT 1', [o.id]))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, address]);
     if (await one('SELECT lot_id FROM lot_owners WHERE email=$1', [address])) return;
@@ -109,8 +111,8 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     if (!devMode) return bad(reply, 404, 'dev login disabled');
     // One tap to look around: 'board' always runs the demo community, 'owner' never does.
     const trying = req.body?.try;
-    if (demo && (trying === 'board' || trying === 'owner')) {
-      const u = await login(reply, `${trying}@example.com`, `Demo ${trying}`, (a) => joinDemo(a, false));
+    if (demo && ['board', 'owner', 'renter'].includes(trying)) {
+      const u = await login(reply, `${trying}@example.com`, `Demo ${trying}`, (a) => trying === 'renter' ? null : joinDemo(a, false));
       if (trying === 'board') for (const o of await q('SELECT id FROM orgs WHERE created_by IS NULL'))
         if (!(await one('SELECT email FROM org_board WHERE org_id=$1 AND email=$2', [o.id, u.email]))) await pool.query('INSERT INTO org_board (org_id,email) VALUES ($1,$2)', [o.id, u.email]);
       return u;
@@ -243,7 +245,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     if (!(await me(req))) { bad(reply, 401, 'login required'); return {}; }
     const m = await one('SELECT * FROM meetings WHERE id=$1', [req.params.id]);
     const u = m && await me(req, m.org_id);
-    if (!u?.role) { bad(reply, 404, 'meeting not found'); return {}; }
+    if (!u?.role || (u.role === 'resident' && !u.proxy)) { bad(reply, 404, 'meeting not found'); return {}; }
     return { u, m };
   }
 
@@ -709,8 +711,12 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
     if (!(await boardOnly(req, reply))) return;
     const owners = await q('SELECT * FROM lot_owners ORDER BY email');
     const lots = await q('SELECT * FROM lots WHERE org_id=$1', [req.params.orgId]);
+    const living = await homes.inOrg(req.params.orgId), since = Date.now() - 365 * 864e5;
+    const breaches = (await q("SELECT lot_id, created_at FROM tickets WHERE org_id=$1 AND kind='violation' AND (outcome IS NULL OR outcome<>'withdrawn')", [req.params.orgId])).filter(t => new Date(t.created_at) > since);
     return { units: lots.sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true })).map(l => ({
-      id: l.id, address: l.address, share_pct: l.weight / PCT, good_standing: l.good_standing, owners: owners.filter(o => o.lot_id === l.id).map(o => o.email) })) };
+      id: l.id, address: l.address, share_pct: l.weight / PCT, good_standing: l.good_standing, owners: owners.filter(o => o.lot_id === l.id).map(o => o.email),
+      occupancy: l.occupancy, occupancy_at: l.occupancy_at, to_answer: toAnswer(l, living.filter(o => o.lot_id === l.id)), occupants: living.filter(o => o.lot_id === l.id).map(({ lot_id, ...o }) => o),
+      mail_elsewhere: !!l.mailing, violations_year: breaches.filter(t => t.lot_id === l.id).length })) };
   });
   app.patch('/units/:id', async (req, reply) => {
     if (!(await me(req))) return bad(reply, 401, 'login required');
@@ -739,10 +745,11 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
       const before = (await q('SELECT email FROM lot_owners WHERE lot_id=$1', [l.id])).map(o => o.email), gone = before.filter(e => !owners.includes(e));
       await pool.query('DELETE FROM lot_owners WHERE lot_id=$1', [l.id]);
       for (const e of owners) await pool.query('INSERT INTO lot_owners (lot_id,email) VALUES ($1,$2)', [l.id, e]);
-      // A sale: nobody who owned it still does. The next owner starts clean, without the last one's contacts or violations.
+      // A sale: nobody who owned it still does. The next owner starts clean, without the last one's contacts or violations,
+      // and has to say who lives there. A lease outlives a sale, so the people living there stay listed until they answer.
       if (before.length && gone.length === before.length) {
         await pool.query('DELETE FROM people WHERE lot_id=$1', [l.id]);
-        await pool.query('UPDATE lots SET handover_at=$1, mailing=NULL WHERE id=$2', [new Date().toISOString(), l.id]);
+        await pool.query('UPDATE lots SET handover_at=$1, mailing=NULL, occupancy=NULL, occupancy_at=NULL WHERE id=$2', [new Date().toISOString(), l.id]);
       } else for (const e of gone) await pool.query('DELETE FROM people WHERE lot_id=$1 AND email=$2', [l.id, e]);
       await audit('unit_owners', { lot: l.id, owners, by: u.id });
     }
@@ -802,7 +809,7 @@ export async function registerGov(app, { pool, me, access, communitiesOf, canCre
       if (r.id >= before || !(d.org === org || m || lot)) continue;
       if (entries.length === PAGE) return { entries, more: true };
       const who = users.get(d.by);
-      entries.push({ id: r.id, type: r.type, at: d.at ?? null, by: who ? who.name || who.email : null, unit: lot?.address ?? null, meeting: m?.title ?? null, via: d.via ?? null, attendee: d.attendee ?? null, to: d.to && r.type.startsWith('proxy') ? d.to : null, good_standing: d.good_standing ?? null, title: d.title ?? null });
+      entries.push({ id: r.id, type: r.type, at: d.at ?? null, by: who ? who.name || who.email : null, unit: lot?.address ?? null, meeting: m?.title ?? null, via: d.via ?? null, attendee: d.attendee ?? null, people: r.type === 'occupancy_set' ? d.people : undefined, to: d.to && r.type.startsWith('proxy') ? d.to : null, good_standing: d.good_standing ?? null, title: d.title ?? null });
     }
     return { entries, more: false };
   });

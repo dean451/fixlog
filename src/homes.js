@@ -1,5 +1,6 @@
 // A unit's own page (household, what neighbors may see, violations), and the community's directory, rules and info pages.
 import { randomUUID } from 'node:crypto';
+import { toAnswer } from './occupancy.js';
 
 const text = (s, max) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= max;
 const optional = (s, max) => s === undefined || s === null || (typeof s === 'string' && s.trim().length <= max);
@@ -7,12 +8,13 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 const SHARES = ['share_name', 'share_phone', 'share_email'];
 const byAddress = (a, b) => a.address.localeCompare(b.address, undefined, { numeric: true });
 
-export async function registerHomes(app, { pool, me, access, audit, log }) {
+export async function registerHomes(app, { pool, homes, me, access, audit, log }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (r, c, e) => r.code(c).send({ error: e });
   const board = (req, reply) => access(req, reply, req.params.orgId, ['board']);
   const member = (req, reply) => access(req, reply, req.params.orgId);
+  const everyone = (req, reply) => access(req, reply, req.params.orgId, ['board', 'owner', 'resident']); // people who live here without owning, too
 
   // Loads a unit for its owners or the board. A neighbor gets the same answer as for a unit that doesn't exist.
   async function unitFor(req, reply, lotId = req.params.id) {
@@ -29,7 +31,9 @@ export async function registerHomes(app, { pool, me, access, audit, log }) {
   app.get('/units/:id/home', async (req, reply) => {
     const { u, lot, owners, mine } = await unitFor(req, reply); if (!lot) return;
     const people = await q('SELECT id, name, relation, phone, email, share_name, share_phone, share_email FROM people WHERE lot_id=$1 ORDER BY name', [lot.id]);
-    return { unit: { id: lot.id, address: lot.address, share_pct: lot.weight / 1e6, good_standing: lot.good_standing, mailing: lot.mailing }, owners, is_owner: mine,
+    const occupants = await homes.inUnit(lot.id);
+    return { unit: { id: lot.id, address: lot.address, share_pct: lot.weight / 1e6, good_standing: lot.good_standing, mailing: lot.mailing,
+      occupancy: lot.occupancy, occupancy_at: lot.occupancy_at, to_answer: toAnswer(lot, occupants) }, occupants, owners, is_owner: mine,
       people: people.map(p => ({ ...p, can_edit: mine && !theirs(p, u, owners) })) };
   });
   app.patch('/units/:id/mailing', async (req, reply) => {
@@ -88,11 +92,14 @@ export async function registerHomes(app, { pool, me, access, audit, log }) {
     const people = await q('SELECT p.*, l.address FROM people p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.share_name=true ORDER BY p.name', [req.params.orgId]);
     const units = new Map();
     for (const p of people) units.set(p.lot_id, { address: p.address, people: [...units.get(p.lot_id)?.people ?? [], { name: p.name, relation: p.relation, phone: p.share_phone ? p.phone : null, email: p.share_email ? p.email : null }] });
-    return { units: [...units.values()].sort(byAddress) };
+    // Totals only. Which units are rented is between their owners and the board.
+    const homesBy = {};
+    for (const l of await q('SELECT occupancy FROM lots WHERE org_id=$1', [req.params.orgId])) homesBy[l.occupancy ?? 'unknown'] = (homesBy[l.occupancy ?? 'unknown'] ?? 0) + 1;
+    return { units: [...units.values()].sort(byAddress), occupancy: homesBy };
   });
   // Unit names alone, for saying which one a report is about.
   app.get('/orgs/:orgId/addresses', async (req, reply) => {
-    if (!(await member(req, reply))) return;
+    if (!(await everyone(req, reply))) return;
     return { units: (await q('SELECT id, address FROM lots WHERE org_id=$1', [req.params.orgId])).sort(byAddress) };
   });
 
@@ -103,7 +110,7 @@ export async function registerHomes(app, { pool, me, access, audit, log }) {
     const read = (b) => fields.every(([k, max, needed]) => needed ? text(b?.[k], max) : optional(b?.[k], max)) ? fields.map(([k]) => b[k]?.trim() || null) : null;
     const cols = fields.map(f => f[0]), what = `fill in ${fields.filter(f => f[2]).map(f => f[0]).join(' and ')}, and keep them short enough`;
     app.get(`/orgs/:orgId/${path}`, async (req, reply) => {
-      if (!(await member(req, reply))) return;
+      if (!(await everyone(req, reply))) return;
       return { [table]: await q(`SELECT id, ${cols.join(', ')} FROM ${table} WHERE org_id=$1 AND removed=false ORDER BY ${cols[0]}, title`, [req.params.orgId]) };
     });
     app.post(`/orgs/:orgId/${path}`, async (req, reply) => {
@@ -142,12 +149,12 @@ export async function registerHomes(app, { pool, me, access, audit, log }) {
   };
   app.get('/orgs/:orgId/violations', async (req, reply) => {
     const u = await member(req, reply); if (!u) return;
-    const all = await q("SELECT t.id, t.title, t.category, t.status, t.outcome, t.created_at, t.due_at, t.lot_id, l.address, l.handover_at FROM tickets t JOIN lots l ON l.id=t.lot_id WHERE t.org_id=$1 AND t.kind='violation' ORDER BY t.created_at DESC", [req.params.orgId]);
+    const all = await q("SELECT t.id, t.title, t.category, t.status, t.outcome, t.created_at, t.due_at, t.lot_id, l.address, l.occupancy, l.handover_at FROM tickets t JOIN lots l ON l.id=t.lot_id WHERE t.org_id=$1 AND t.kind='violation' ORDER BY t.created_at DESC", [req.params.orgId]);
     const mine = new Set((await q('SELECT lot_id FROM lot_owners WHERE email=$1', [u.email])).map(r => r.lot_id));
     const seen = new Map((await q('SELECT * FROM ticket_reads WHERE user_id=$1', [u.id])).map(r => [r.ticket_id, r.last_message_id])), unread = new Set();
     for (const m of await q('SELECT id, ticket_id, internal FROM messages WHERE user_id<>$1', [u.id])) if ((u.role === 'board' || !m.internal) && m.id > (seen.get(m.ticket_id) ?? 0)) unread.add(m.ticket_id);
     const own = (v) => mine.has(v.lot_id) && !(v.handover_at && new Date(v.created_at) < new Date(v.handover_at));
-    return { violations: all.filter(v => u.role === 'board' || own(v)).map(({ handover_at, ...v }) => ({ ...v, mine: own({ ...v, handover_at }), unread: unread.has(v.id) })) };
+    return { violations: all.filter(v => u.role === 'board' || own(v)).map(({ handover_at, occupancy, ...v }) => ({ ...v, ...(u.role === 'board' ? { occupancy } : {}), mine: own({ ...v, handover_at }), unread: unread.has(v.id) })) };
   });
   app.post('/orgs/:orgId/violations', async (req, reply) => {
     const u = await board(req, reply); if (!u) return;

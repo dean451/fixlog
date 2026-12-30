@@ -230,7 +230,7 @@ Fingerprint ${html(hash)}</small></p></html>`;
       const homes = [];
       for (const id of ids) { const h = await get(`/units/${encodeURIComponent(id)}/home`); if (h) homes.push(h); }
       yield json('units', homes);
-      yield { name: 'units.csv', text: csv(['unit', 'share_percent', 'owners', 'current_on_dues', 'mailing_address'], homes.map(h => ({ unit: h.unit.address, share_percent: h.unit.share_pct, owners: h.owners.join('; '), current_on_dues: h.unit.good_standing, mailing_address: h.unit.mailing }))) };
+      yield { name: 'units.csv', text: csv(['unit', 'share_percent', 'owners', 'current_on_dues', 'mailing_address', 'lives_there', 'residents'], homes.map(h => ({ unit: h.unit.address, share_percent: h.unit.share_pct, owners: h.owners.join('; '), current_on_dues: h.unit.good_standing, mailing_address: h.unit.mailing, lives_there: h.unit.occupancy, residents: h.occupants.map(o => o.name).join('; ') }))) };
       yield { name: 'people.csv', text: csv(['unit', 'name', 'relation', 'phone', 'email'], homes.flatMap(h => h.people.map(p => ({ ...p, unit: h.unit.address })))) };
 
       const accounts = [];

@@ -34,7 +34,11 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
   async function repairFor(t, u) {
     if (!isRepair(t)) return null;
     const jobs = (await q('SELECT * FROM jobs WHERE ticket_id=$1 ORDER BY created_at, id', [t.id])).filter(j => !j.cancelled_at);
-    if (u.role !== 'board') return { jobs: jobs.filter(j => j.approved_at).map(shown) };
+    if (u.role !== 'board') {
+      const list = jobs.filter(j => j.approved_at).map(shown);
+      // Someone who rents sees who is coming and when. What it costs is for the owners, who pay for it.
+      return { jobs: u.role === 'resident' ? list.map(({ approved_cents, final_cents, over_reason, ...j }) => j) : list };
+    }
     const emails = await boardOf(t.org_id), { repair_limit_cents: limit } = await one('SELECT repair_limit_cents FROM orgs WHERE id=$1', [t.org_id]);
     const contractors = await q('SELECT * FROM contractors WHERE org_id=$1 ORDER BY name', [t.org_id]), list = [];
     for (const j of jobs) {

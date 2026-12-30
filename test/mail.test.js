@@ -174,3 +174,22 @@ test('emailing everyone is refused while email is not set up', async () => {
   assert.equal((await board('POST', `${O}/announcements`, { title: 'x', body: 'y', email: true })).code, 409);
   assert.ok(!(await board('GET', `${O}/announcements`)).announcements.some(a => a.title === 'x'));
 });
+
+test('people who rent get the news, and their owner hears when something is wrong at home', async () => {
+  const { sent, as, board, ann, post } = await setup();
+  const unit = (await ann('GET', '/me')).communities[0].lots[0].id;
+  await ann('PUT', `/units/${unit}/occupancy`, { occupancy: 'rented', occupants: [{ name: 'Rita', email: 'rita@x.com', starts: '2026-01-01' }] });
+  const rita = await as('rita@x.com');
+  await post();
+  const id = (await rita('POST', `${O}/tickets`, { title: 'Kitchen leak', lot_id: unit })).receipt.ticket_id;
+  assert.deepEqual(await post(), ['ann@x.com: Reported by the person living in your unit: Kitchen leak', 'board@x.com: New request: Kitchen leak']);
+  await rita('POST', `${O}/tickets`, { title: 'Trash by the gate' });
+  assert.deepEqual(await post(), ['board@x.com: New request: Trash by the gate']); // shared areas are between them and the board
+  await board('POST', `/tickets/${id}/messages`, { body: 'Coming Tuesday' });
+  assert.deepEqual(await post(), ['rita@x.com: The board replied: Kitchen leak']);
+  await board('POST', `${O}/announcements`, { title: 'Water off', body: 'Tuesday', email: true });
+  assert.ok((await post()).some(m => m.startsWith('rita@x.com:')));
+  await ann('PUT', `/units/${unit}/occupancy`, { occupancy: 'owner' });
+  await board('POST', `${O}/announcements`, { title: 'Water on', body: 'Fixed', email: true });
+  assert.ok(!(await post()).some(m => m.startsWith('rita@x.com:'))); // moved out
+});

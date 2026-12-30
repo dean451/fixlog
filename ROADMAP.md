@@ -1,10 +1,9 @@
 # What to build next
 
-Each idea starts from something that happens in a real community and that Fixlog can't do yet. They are in the order we suggest building them. Size is effort: S, M or L.
+Each idea starts from something that happens in a real community and that Fixlog can't do yet. They are in the order we suggest building them. Number 1, sign-in for renters, is done. Size is effort: S, M or L.
 
 | # | Idea | Who it helps | Size | Needs first |
 | --- | --- | --- | --- | --- |
-| 1 | Renters can sign in | Renters, owners | M | |
 | 2 | Run the whole meeting from one screen | Board | L | |
 | 3 | Emails for meetings | Everyone | M | Going online |
 | 4 | Going online | Everyone | M | A choice of host |
@@ -17,17 +16,7 @@ Each idea starts from something that happens in a real community and that Fixlog
 | 11 | Phone line with an on-call board member | Residents | M | Going online |
 | 12 | Handing over to a new board | Board | S | |
 
-Ideas 1, 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real neighbors until 4 is done, so that choice should be made early.
-
-## 1. Renters can sign in
-**Today:** only owners, board members and proxy holders can sign in. A renter with a leak has to find their landlord.
-1. Add a renter to a unit by email, with an optional end date. The owner or the board can do it.
-2. Renters report problems and follow their own requests, and see news, rules, the calendar and contacts.
-3. The server refuses them votes, proxies, sign-in counts, dues, violations and resale packets, with a test for each.
-4. A "Renter" label appears wherever the board sees who wrote something. The owner is told when a renter reports something inside the unit.
-5. Access ends on the end date, or when the unit is sold.
-
-**To decide:** whether owners see everything their renter reports, or only what is inside the unit.
+Ideas 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real neighbors until 4 is done, so that choice should be made early.
 
 ## 2. Run the whole meeting from one screen
 **Today:** sign-in, quorum, proxies and votes work, but a meeting can't be edited or cancelled, nothing can be added to the agenda, and there are no minutes.

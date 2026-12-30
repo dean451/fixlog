@@ -53,6 +53,10 @@ export async function seed(pool, units = 20) {
       firms.set(name, randomUUID());
       await pool.query("INSERT INTO contractors (id,org_id,name,trade,phone,insured_until) VALUES ($1,'hoa1',$2,$3,$4,$5)", [firms.get(name), name, trade, phone, on(until)]);
     }
+    // Who lives where: most homes answered, a few are rented, and some still have to say.
+    for (let n = 104; n < 101 + units; n++) if (n % 9) await pool.query('UPDATE lots SET occupancy=$1, occupancy_at=$2 WHERE id=$3', [n % 5 ? 'owner' : 'rented', at(-30), `lot${n}`]);
+    for (let n = 105; n < 101 + units; n++) if (n % 9 && !(n % 5)) await pool.query("INSERT INTO occupants (id,lot_id,name,email,phone,starts,ends,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [randomUUID(), `lot${n}`, n === 105 ? 'Demo renter' : `Example renter ${n}`, n === 105 ? 'renter@example.com' : null, '555-0170', on(-200), n === 110 ? on(-5) : on(165), at(-30)]);
     await pool.query("INSERT INTO users (id,email,name) VALUES ('demo-neighbor','neighbor@example.com','Demo neighbor')");
     for (const [title, type, status, ago, jobs] of [
       ['Pool pump is leaking', 'Water leak', 'acknowledged', 3, [['Example Plumbing', 'Replace the pool pump seal', 48000, null, 'Can come this week. One year warranty.'], ['Example Pipe and Drain', 'Replace the whole pool pump', 129000, null, 'Two weeks for the part.']]],
