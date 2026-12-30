@@ -15,7 +15,7 @@ It can't replace a management company on its own yet:
 
 | Works today | Still to build |
 | --- | --- |
-| Requests with reply and finish deadlines, and a community-wide count of open and overdue ones | A named person responsible, email alerts, a public list of problems and their status |
+| Requests with reply and finish deadlines, email alerts, and a community-wide count of open and overdue ones | A named person responsible, a public list of problems and their status |
 | Meetings, proxies, votes and elections | Contractors: quotes, approvals and work orders |
 | Documents, rules, violation records, resale packets | Money: dues, bills, budgets and bank reconciliation |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
@@ -44,6 +44,24 @@ Google sign-in: at https://console.cloud.google.com/auth/clients create a client
 
 People are matched to units and the board by email, so they must use the Google account for the address on file. Turning it on or off signs everyone out.
 Without GOOGLE_CLIENT_ID a dev login is shown, with buttons to try the demo as a board member or an owner. Otherwise the first user to sign in runs the demo community and later users get a free demo unit. That also holds with Google sign-in on, as long as there is no DATABASE_URL.
+
+## Email alerts
+Off until three lines are added to .env, by hand. The first holds a password, so never share or commit it:
+
+    SMTP_URL=smtps://user:password@smtp.example.com
+    MAIL_FROM=Fixlog <fixlog@example.com>
+    SITE_URL=https://fixlog.example.com
+
+Any mail service that offers SMTP works. For Gmail, make an app password at https://myaccount.google.com/apppasswords and use `smtps://you%40gmail.com:the-app-password@smtp.gmail.com`, without spaces, and with `%40` for the @ in your address. SITE_URL is where the links in an email go. `http://localhost:3000` only opens on your own computer, so set the real address before owners rely on it. Then:
+
+    npm run email -- you@example.com   # sends one test, then restart Fixlog
+
+- **Board members** hear about new, reopened and overdue requests, and new messages from owners.
+- **The person who filed a request** hears when the board replies, schedules it, finishes it or moves its date.
+- Several updates within a minute arrive as one email. Emails hold the title of the request and a link, not the messages. If sending fails, Fixlog keeps trying for three days.
+- Only people who have signed in at least once get email. Anyone can turn it off with the Email alerts link on the home page.
+
+Violations, meetings and announcements are never emailed: an alert is not legal notice. The demo never emails anyone.
 
 ## Communities
 One server holds any number of communities, fully separate from each other. Board members switch between **Resident** and **Board** at the top. In resident view the server gives them only what an ordinary owner gets.

@@ -122,3 +122,7 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fix_by timestamptz;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fix_escalated_at timestamptz;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS done_at timestamptz;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS fix_days integer NOT NULL DEFAULT 14; -- days to finish a request, unless the board gives a reason to move its date
+-- Email alerts waiting to be sent (see mail.js). Rows are deleted once sent. audience: 'board', or 'owner' for the person who filed the request.
+CREATE TABLE IF NOT EXISTS mail_queue (id serial PRIMARY KEY, email text NOT NULL, org_id text NOT NULL, ticket_id text NOT NULL, audience text NOT NULL, line text NOT NULL, created_at timestamptz NOT NULL, tries integer NOT NULL DEFAULT 0, next_at timestamptz NOT NULL);
+-- People who turned email alerts off.
+CREATE TABLE IF NOT EXISTS mail_off (email text PRIMARY KEY);

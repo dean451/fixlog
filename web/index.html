@@ -445,7 +445,8 @@ const pages={
    ${active.length?`<div class="row between"><h2>Open requests</h2><a href="#/requests">See all</a></div>${active.slice(0,3).map(t=>ticketCard(t,board())).join('')}`:''}</div><div>
    ${progress?progressCard(progress):''}
    ${member()?`<div class="row between"><h2>Announcements</h2><a href="#/announcements">See all</a></div>${announcements.slice(0,2).map(a=>newsCard(a)).join('')||'<p class="soft">None yet.</p>'}`:''}
-   <div class="row between"><h2>Coming up</h2>${member()?'<a href="#/calendar">Calendar</a>':''}</div>${days.length?`<div class="card" style="padding-block:6px"><div>${days.slice(0,4).map(d=>d.html()).join('')}</div></div>`:'<p class="soft">Nothing planned.</p>'}</div></div>`},
+   <div class="row between"><h2>Coming up</h2>${member()?'<a href="#/calendar">Calendar</a>':''}</div>${days.length?`<div class="card" style="padding-block:6px"><div>${days.slice(0,4).map(d=>d.html()).join('')}</div></div>`:'<p class="soft">Nothing planned.</p>'}
+   <p class="soft"><a href="#/alerts">Email alerts</a></p></div></div>`},
  async announcements(){
   const {announcements:list}=await api('GET',`/orgs/${ORG}/announcements`);
   if(list.some(a=>a.is_new))api('POST',`/orgs/${ORG}/announcements/read`,{last_id:Math.max(...list.map(a=>a.id))}).then(()=>setNews(0)).catch(()=>{});
@@ -595,6 +596,11 @@ const pages={
      <label class="f">Types of problem, one per line<textarea name="cats" rows="6">${c.categories.map(esc).join('\n')}</textarea></label></fieldset><div><button class="main">Save details</button></div></form>
    <form class="card" data-submit="boardList"><h2>Who runs this community in Fixlog</h2><p class="soft">These people can see every request, change settings and run meetings. They sign in with the email listed here.</p>
     <label class="f">Emails, one per line<textarea name="emails" rows="4" required>${v.board.map(esc).join('\n')}</textarea></label><div><button class="main">Save board</button></div></form>${dataCard(true)}`},
+ async alerts(){
+  const a=await api('GET','/alerts');
+  return `<h1>Email alerts</h1><div class="card read">${a.available?`<label class="opt"><input type="checkbox" data-change="alerts" ${a.on?'checked':''}><span>Email me about requests, at ${esc(a.email)}</span></label>
+   <p class="soft">You hear when the board replies to a request of yours, schedules it, finishes it or moves its date. Board members also hear about new, reopened and overdue requests, and new messages from owners.</p>`:'<p>Email alerts are not set up on this server yet.</p>'}
+   <p class="soft">Violations, meetings and announcements are not emailed. Look for those in Fixlog.</p></div>`},
  communities:()=>`<h1>${me.communities.length?'Your communities':`Welcome, ${esc(me.user.name||me.user.email)}`}</h1>
    ${me.communities.length?`<div class="card read" style="padding-block:4px"><table><tbody>${me.communities.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="soft">${{board:'Board member',owner:'Owner',proxy:'You hold a proxy here'}[c.role]}</span></td><td style="text-align:right">${c.id===ORG?'<span class="tag ok">Open now</span>':`<button data-do="switchTo" data-id="${esc(c.id)}">Open</button>`}</td></tr>`).join('')}</tbody></table></div>`
     :`<p class="read">You're not linked to a community yet. If yours already uses Fixlog, ask the board to add ${esc(me.user.email)} to your unit.</p>`}
@@ -628,7 +634,7 @@ const pages={
  async meetings(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),rank={open:0,scheduled:1},list=meetings.filter(m=>m.status in rank).sort((a,b)=>rank[a.status]-rank[b.status]||new Date(a.starts_at??0)-new Date(b.starts_at??0));
   monthMeetings=meetings;
-  return `${section('meetings','meetings',newMeeting())}${monthView()}${list.map(meetingCard).join('')||'<p>No meetings are planned.</p>'}`},
+  return `${section('meetings','meetings',newMeeting())}${list.length?'':'<p>No meetings are planned.</p>'}${monthView()}${list.map(meetingCard).join('')}`},
  async past(){
   const {meetings}=await api('GET',`/orgs/${ORG}/meetings`),list=meetings.filter(m=>['closed','adjourned'].includes(m.status)).sort((a,b)=>new Date(b.starts_at??0)-new Date(a.starts_at??0));
   return `${section('meetings','past',newMeeting())}${list.map(meetingCard).join('')||'<p>No past meetings yet.</p>'}`},
@@ -906,6 +912,7 @@ const changes={
  nominee:r=>{const n=r.form.querySelector('[name=name]');if(r.value&&!n.value)n.value=me.user.name??'';else if(!r.value&&n.value===me.user.name)n.value=''},
  deskWho:r=>{const n=r.form.querySelector('[name=name]');n.value=r.dataset.name},
  scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
+ alerts:async c=>{try{await api('PUT','/alerts',{on:c.checked});toast(c.checked?'Email alerts are on.':'Email alerts are off.')}catch(e){c.checked=!c.checked;throw e}},
  standing:async c=>{try{await api('PATCH','/units/'+encodeURIComponent(c.dataset.id),{good_standing:c.checked});toast('Saved.')}catch(e){c.checked=!c.checked;throw e}},
  setStatus:async s=>{try{await api('PATCH','/tickets/'+s.dataset.id,{status:s.value});toast('Status updated.')}finally{await render()}}};
 // A form field named "title" or "files" shadows form.title, so handlers get the named fields plus the form's dataset.
@@ -1012,7 +1019,7 @@ async function boot(){
   view=com?.can_board?(board()?'board':'resident'):null;
   const others=me.communities.length>1||me.can_create;
   el('app').innerHTML=`<header class="${board()?'as-board':''}"><div class="bar"><a class="logo" href="#/home">${esc(com?.name??'Fixlog')}</a>${com&&others?'<a class="soft" href="#/communities">Switch</a>':''}
-   <div class="who"><span title="Signed in as ${esc(me.user.email)}">${esc(me.user.name||me.user.email)}</span>${com?.can_board?`<div class="view" role="group" aria-label="View">${[['resident','Resident'],['board','Board']].map(([k,t])=>`<button data-do="setView" data-view="${k}" aria-pressed="${k===view}">${t}</button>`).join('')}</div>`:''}<button class="quiet" data-do="logout">Log out</button></div></div></header>
+   <div class="who"><span title="Signed in as ${esc(me.user.email)}">${com?`<a href="#/alerts" aria-label="${esc(me.user.name||me.user.email)}, email alerts">${esc(me.user.name||me.user.email)}</a>`:esc(me.user.name||me.user.email)}</span>${com?.can_board?`<div class="view" role="group" aria-label="View">${[['resident','Resident'],['board','Board']].map(([k,t])=>`<button data-do="setView" data-view="${k}" aria-pressed="${k===view}">${t}</button>`).join('')}</div>`:''}<button class="quiet" data-do="logout">Log out</button></div></div></header>
    <div class="shell">${com?sideMenu():''}<main id="main"></main></div>`;
   if(com&&member())api('GET',`/orgs/${ORG}/announcements`).then(r=>setNews(r.announcements.filter(a=>a.is_new).length)).catch(()=>{});
   await render();
