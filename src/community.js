@@ -55,7 +55,7 @@ export async function registerCommunity(app, { pool, me, access, audit, canCreat
     const categories = [...new Set([...to.categories.map(c => c.trim()).filter(c => c !== 'Other'), 'Other'])]; // always a way out of the list
     if (b.people !== undefined && !(Array.isArray(b.people) && b.people.length <= 50 && b.people.every(p => text(p?.name, 100) && ['role', 'phone', 'email'].every(k => optional(p[k], 200))))) return bad(reply, 400, 'each contact needs a name');
     await pool.query('UPDATE orgs SET name=$1, sla_hours=$2, categories=$3, address=$4, phone=$5, email=$6, emergency=$7, website=$8, about=$9, fix_days=$10 WHERE id=$11',
-      [to.name.trim(), to.reply_hours, JSON.stringify(categories), ...Object.keys(INFO).map(k => to[k]), to.fix_days, o.id]);
+      [to.name.trim(), to.reply_hours, JSON.stringify(categories) === JSON.stringify(categoriesFor({ kind: o.kind })) ? null : JSON.stringify(categories), ...Object.keys(INFO).map(k => to[k]), to.fix_days, o.id]);
     if (b.people) {
       await pool.query('DELETE FROM contacts WHERE org_id=$1', [o.id]);
       for (const [n, p] of b.people.entries()) await pool.query('INSERT INTO contacts (org_id,ord,name,role,phone,email) VALUES ($1,$2,$3,$4,$5,$6)', [o.id, n, p.name.trim(), p.role?.trim() || null, p.phone?.trim() || null, p.email?.trim() || null]);

@@ -453,7 +453,7 @@ async function requestForm(ask){
     :`<label class="f">What needs attention, and where?<textarea name="title" rows="2" required maxlength="${REPORT_MAX}" data-input="left" aria-describedby="left" placeholder="Water leaking under the kitchen sink"></textarea></label>
    <div class="row between"><label class="btn pickfile"><span>Add a photo</span><input name="files" type="file" accept="image/*,video/*" multiple data-change="picked"></label><span class="soft" id="left">${REPORT_MAX} characters left</span></div>`}
    ${ask||log?`<div class="two"><label class="f">${ask?'About':'Where'}<select name="lot">${options(units.map(l=>[l.id,unitName(l.address)]))}<option value="" ${ask||log?'selected':''}>${ask?'The community in general':'Common area'}</option></select></label>
-   <label class="f">${ask?'Topic':'Type'}<select name="category">${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`:''}
+   <label class="f">${ask?'Topic':'Type'}<select name="category">${ask?'':'<option value="">Suggest one for me</option>'}${(ask?topics.filter(c=>c!==RULE_REPORT):categories).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`:''}
    ${log?'<div class="two"><label class="f">Who reported it (optional)<input name="who" maxlength="200" autocomplete="off"></label><label class="f">Their phone or email (optional)<input name="reach" maxlength="200" autocomplete="off"></label></div><p class="soft">Only the board sees this request, so tell them yourself when it is done.</p>':''}
    ${ask?`<label class="f">Details (optional)<textarea name="description" rows="4" maxlength="1000"></textarea></label><label class="f">Attachments (optional)<input name="files" type="file" multiple></label><p class="soft">Only you and the board can see this. Is it about someone breaking a rule? <a href="#/report-rule">Report it here</a>.</p>`:''}
    <div><button class="main">${ask?'Send question':'Send request'}</button></div></form>`}
@@ -967,7 +967,7 @@ const submits={
  createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
   const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
   try{say('Sending');
-   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value.replace(/\s+/g,' '),description:f.description?.value,category:f.category?.value,lot_id:f.lot?.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
+   const {receipt}=await retry(()=>api('POST',`/orgs/${ORG}/tickets`,{title:f.title.value.replace(/\s+/g,' '),description:f.description?.value,category:f.category?.value||undefined,lot_id:f.lot?.value||null,about_lot_id:f.about?.value||null,rule_id:f.rule?.value||null,...(f.who?.value.trim()?{requester_name:f.who.value.trim()}:{}),...(f.reach?.value.trim()?{requester_contact:f.reach.value.trim()}:{}),client_id:ticketKey}));
    // The request is saved from here on. Files that fail are kept on its page, so nobody files it twice.
    const failed=await upload(receipt.ticket_id,files,false,say);
    location.hash='#/request/'+receipt.ticket_id;
