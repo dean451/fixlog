@@ -17,7 +17,8 @@ It can't replace a management company on its own yet:
 | --- | --- |
 | Repairs: contractors, quotes, board approval, visits, and what each one cost | Paying contractors |
 | Requests with reply and finish deadlines, email alerts, and a community-wide count of open and overdue ones | A named person responsible, a public list of problems and their status |
-| Meetings, proxies, votes and elections | Sign-in for renters, minutes, and notices of meetings |
+| Meetings, proxies, votes and elections | Minutes, and notices of meetings |
+| Who lives in each unit, and sign-in for renters | |
 | Documents, rules, violation records, resale packets | Bills, budgets and bank reconciliation |
 | Dues by square footage, each unit's balance, and who is behind | Real bank payments and autopay (test mode works in the demo) |
 | Who gets paid, and downloads of everything | Legal notices, reviewed by a Texas attorney |
@@ -73,11 +74,27 @@ Most mail accounts limit how many emails go out in a day. Check that yours cover
 
 Violations and meetings are never emailed: neither an alert nor an announcement is legal notice. The demo never emails anyone.
 
+- **Owners** hear when the person living in their unit reports something about it.
+
+## Who lives where
+Every owner says who lives in their unit: an owner, someone who rents it, family or a guest, or nobody. Fixlog asks once, at sign-in, and never again unless the unit is sold. Changing it takes a minute under My unit. If it is rented, the owner lists who lives there, how to reach them and when the lease starts. When a lease on file runs out, the owner sees a reminder. Reporting a problem, paying dues, meetings and votes all work without an answer.
+
+| | Board | Owner | Renter |
+| --- | --- | --- | --- |
+| Report problems and follow them | All requests | Their own, and what a renter reports about their unit | Their own |
+| News, rules, calendar, contacts | Yes | Yes | Yes |
+| Votes, dues, violations, costs, documents, resale packets | Yes | Yes | No |
+| Which units are rented | Yes | Totals only | No |
+
+An owner adds a renter by email, and that is what lets them sign in. Their access ends when the owner takes them off. A renter who has been given a proxy can use it at meetings.
+
+Fixlog never asks for a lease, an application or a credit report. Whether your documents let you require an answer, and what Texas law lets you ask, are questions for your attorney: see the notes in `src/occupancy.js`.
+
 ## Phone calls
 An AI phone agent or answering service can take calls and file them as requests. Add one under Manage > Community > Phone answering, then follow [docs/phone-agent.md](docs/phone-agent.md). Urgent requests go to the top, are overdue without a reply in an hour, and are marked URGENT in the board's email.
 
 ## Communities
-One server holds any number of communities, fully separate from each other. Board members switch between **Resident** and **Board** at the top. In resident view the server gives them only what an ordinary owner gets.
+One server holds any number of communities, fully separate from each other. Board members switch between **Owner** and **Board** at the top. In owner view the server gives them only what an ordinary owner gets.
 Roles are per community, and nothing is specific to one association: voting rules, proxy length, request types, reply and finish times, contacts and units are all settings (Manage tab).
 A real database starts empty. The first person to sign in sets up a community and becomes its board; after that, set OPEN_SIGNUP=1 to let others set up theirs.
 Units, homes or lots are linked to owners by email (Manage > Units), and board members are listed by email (Manage > Community).

@@ -15,6 +15,7 @@ export async function registerCommunity(app, { pool, me, access, audit, announce
   const bad = (r, c, e) => r.code(c).send({ error: e });
   const board = (req, reply) => access(req, reply, req.params.orgId, ['board']);
   const member = (req, reply) => access(req, reply, req.params.orgId);
+  const everyone = (req, reply) => access(req, reply, req.params.orgId, ['board', 'owner', 'resident']); // people who live here without owning, too
 
   // Whoever sets a community up is its first board member. Units start with equal shares; the Units page changes that.
   app.post('/communities', async (req, reply) => {
@@ -36,7 +37,7 @@ export async function registerCommunity(app, { pool, me, access, audit, announce
 
   const infoOf = (o) => ({ name: o.name, reply_hours: o.sla_hours, fix_days: o.fix_days, repair_limit_cents: o.repair_limit_cents, categories: categoriesFor(o), ...Object.fromEntries(Object.keys(INFO).map(k => [k, o[k]])) });
   app.get('/orgs/:orgId/community', async (req, reply) => {
-    const u = await member(req, reply); if (!u) return;
+    const u = await everyone(req, reply); if (!u) return;
     const o = await one('SELECT * FROM orgs WHERE id=$1', [req.params.orgId]);
     return { info: infoOf(o), people: await q('SELECT name, role, phone, email FROM contacts WHERE org_id=$1 ORDER BY ord', [o.id]),
       board: u.role === 'board' ? (await q('SELECT email FROM org_board WHERE org_id=$1 ORDER BY email', [o.id])).map(r => r.email) : null };
@@ -79,7 +80,7 @@ export async function registerCommunity(app, { pool, me, access, audit, announce
 
   // Announcements. "New" means posted since this person last opened the list.
   app.get('/orgs/:orgId/announcements', async (req, reply) => {
-    const u = await member(req, reply); if (!u) return;
+    const u = await everyone(req, reply); if (!u) return;
     const seen = (await one('SELECT last_id FROM announcement_reads WHERE user_id=$1 AND org_id=$2', [u.id, req.params.orgId]))?.last_id ?? 0;
     const rows = await q('SELECT a.id, a.title, a.body, a.pinned, a.emailed_to, a.created_at, a.user_id, w.name AS author FROM announcements a LEFT JOIN users w ON w.id=a.user_id WHERE a.org_id=$1 AND a.removed=false ORDER BY a.id DESC', [req.params.orgId]);
     return { announcements: rows.sort((a, b) => b.pinned - a.pinned || b.id - a.id).map(({ user_id, emailed_to, ...a }) => ({ ...a, ...(u.role === 'board' ? { emailed_to } : {}), is_new: a.id > seen && user_id !== u.id })) };
@@ -101,7 +102,7 @@ export async function registerCommunity(app, { pool, me, access, audit, announce
     return mailingList(req.params.orgId);
   });
   app.post('/orgs/:orgId/announcements/read', async (req, reply) => {
-    const u = await member(req, reply); if (!u) return;
+    const u = await everyone(req, reply); if (!u) return;
     const last = req.body?.last_id;
     if (!Number.isInteger(last) || last < 0) return bad(reply, 400, 'last_id is required');
     await pool.query('INSERT INTO announcement_reads (user_id,org_id,last_id) VALUES ($1,$2,$3) ON CONFLICT (user_id,org_id) DO UPDATE SET last_id=EXCLUDED.last_id', [u.id, req.params.orgId, last]);
@@ -153,7 +154,7 @@ export async function registerCommunity(app, { pool, me, access, audit, announce
   });
 
   app.get('/orgs/:orgId/calendar', async (req, reply) => {
-    if (!(await member(req, reply))) return;
+    if (!(await everyone(req, reply))) return;
     return { events: await q('SELECT id, title, starts_at, ends_at, place, details FROM calendar WHERE org_id=$1 AND removed=false ORDER BY starts_at', [req.params.orgId]) };
   });
   app.post('/orgs/:orgId/calendar', async (req, reply) => {

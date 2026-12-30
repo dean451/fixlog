@@ -22,10 +22,11 @@ export function mailSettings({ SMTP_URL, MAIL_FROM, SITE_URL }) {
   return { site: SITE_URL.replace(/\/+$/, ''), send: (to, subject, text) => transport.sendMail({ from: MAIL_FROM, to: { name: '', address: to }, subject, text }) };
 }
 
-export function registerMail(app, { pool, me, roleIn, mail }) {
+export function registerMail(app, { pool, homes, me, roleIn, mail }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
 
-  // Queues one line about a request. to: 'board', or 'owner' for the person who filed it. Whoever did it (by) is left out.
+  // Queues one line about a request. to: 'board', 'owner' for the person who filed it, or 'unit' for the owners of the unit
+  // it is about. Whoever did it (by) is left out.
   // Only people who have signed in get email, so nobody can point Fixlog at a stranger's address by typing it in.
   // An alert that can't be queued must not undo the thing it is about, so errors are logged and go no further.
   async function alert(ticketId, to, line, by) {
@@ -34,7 +35,8 @@ export function registerMail(app, { pool, me, roleIn, mail }) {
       const [t] = await q('SELECT id, org_id, title, kind, user_id, on_behalf FROM tickets WHERE id=$1', [ticketId]);
       if (t.kind !== 'request' || (to === 'owner' && t.on_behalf)) return; // on_behalf: whoever filed it was only taking a message
       const people = to === 'board' ? await q('SELECT u.id, u.email FROM users u JOIN org_board b ON b.email=u.email WHERE b.org_id=$1', [t.org_id])
-        : await q('SELECT id, email FROM users WHERE id=$1', [t.user_id]);
+        : to === 'unit' ? await q('SELECT u.id, u.email FROM users u JOIN lot_owners o ON o.email=u.email JOIN tickets t ON t.lot_id=o.lot_id WHERE t.id=$1', [t.id])
+          : await q('SELECT id, email FROM users WHERE id=$1', [t.user_id]);
       const now = new Date().toISOString();
       for (const p of people) if (p.id !== by)
         await pool.query('INSERT INTO mail_queue (email, org_id, ticket_id, audience, line, created_at, next_at) VALUES ($1,$2,$3,$4,$5,$6,$6)', [p.email, t.org_id, t.id, to, oneLine(`${line}: ${t.title}`), now]);
@@ -42,9 +44,9 @@ export function registerMail(app, { pool, me, roleIn, mail }) {
   }
 
   // Everyone an announcement can reach. Nobody asks to be added: signing in once is enough, and leaving the community ends
-  // it. waiting: owners on record who have never signed in, so the board knows who still has to be told another way.
+  // it. waiting: people on record who have never signed in, so the board knows who still has to be told another way.
   async function mailingList(orgId) {
-    const members = [...new Set([...await q('SELECT email FROM org_board WHERE org_id=$1', [orgId]), ...await q('SELECT o.email FROM lot_owners o JOIN lots l ON l.id=o.lot_id WHERE l.org_id=$1', [orgId])].map(r => r.email))].sort();
+    const members = [...new Set([...await q('SELECT email FROM org_board WHERE org_id=$1', [orgId]), ...await q('SELECT o.email FROM lot_owners o JOIN lots l ON l.id=o.lot_id WHERE l.org_id=$1', [orgId]), ...await homes.inOrg(orgId)].map(r => r.email).filter(Boolean))].sort();
     const known = new Set((await q('SELECT email FROM users')).map(r => r.email)), off = new Set((await q('SELECT email FROM news_off')).map(r => r.email));
     return { available: !!mail, to: members.filter(e => known.has(e) && !off.has(e)), off: members.filter(e => known.has(e) && off.has(e)), waiting: members.filter(e => !known.has(e)) };
   }
@@ -69,7 +71,7 @@ export function registerMail(app, { pool, me, roleIn, mail }) {
         const news = r.announcement_id !== null, role = (news ? newsOff : off).has(r.email) ? null : await roleIn({ email: r.email }, r.org_id);
         const old = now - new Date(r.created_at) > GIVE_UP;
         if (old) app.log.error({ tries: r.tries }, 'an email alert was dropped after three days of failing to send');
-        if (old || !(role === 'board' || (role === 'owner' && r.audience !== 'board'))) { await drop([r]); continue; }
+        if (old || !(role === 'board' || (['owner', 'resident'].includes(role) && r.audience !== 'board'))) { await drop([r]); continue; }
         const key = JSON.stringify([r.email, r.org_id, r.announcement_id]);
         groups.set(key, [...groups.get(key) ?? [], r]);
       }

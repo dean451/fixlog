@@ -159,3 +159,10 @@ CREATE TABLE IF NOT EXISTS job_approvals (job_id text NOT NULL, email text NOT N
 CREATE TABLE IF NOT EXISTS news_off (email text PRIMARY KEY);
 ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS announcement_id integer; -- set for an announcement, and then ticket_id is ''
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS emailed_to integer; -- how many people it was emailed to
+-- Who lives in each unit (see occupancy.js). occupancy: 'owner', 'rented', 'other' (someone else, not renting), 'empty', or null: nobody has said.
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS occupancy text;
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS occupancy_at timestamptz; -- when that was said
+-- People who live in a unit they don't own. Their email is what lets them sign in. starts, ends: the lease, 'YYYY-MM-DD'.
+CREATE TABLE IF NOT EXISTS occupants (id text PRIMARY KEY, lot_id text NOT NULL, name text NOT NULL, email text, phone text, starts text, ends text, created_at timestamptz NOT NULL, removed_at timestamptz);
+CREATE INDEX IF NOT EXISTS occupants_lot ON occupants (lot_id);
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS from_resident text; -- 'Renter' or 'Resident' when filed by someone who lives there and owns nothing

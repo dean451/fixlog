@@ -37,6 +37,7 @@ import { registerIntake } from './intake.js';
 import { registerDues } from './dues.js';
 import { registerPay } from './pay.js';
 import { registerRepairs } from './repairs.js';
+import { occupancyStore, registerOccupancy, toAnswer, residentLabel } from './occupancy.js';
 import { HOA_TYPES, OLD_TYPES, suggestType } from './types.js';
 
 // Fingerprint of the server's code on disk.
@@ -63,15 +64,21 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   });
 
   const rows = async (sql, p = []) => (await pool.query(sql, p)).rows;
-  // What someone is in one community: 'board', 'owner', 'proxy' (only holds someone's proxy, so meetings and nothing else)
+  const homes = occupancyStore(pool);
+  // What someone is in one community: 'board', 'owner', 'resident' (lives there and owns nothing, so requests, news and
+  // rules), 'proxy' (only holds someone's proxy, so meetings and nothing else)
   // or null. There is no role that spans communities: every check has to name the community it is about.
   async function roleIn(u, orgId) {
     if ((await rows('SELECT email FROM org_board WHERE org_id=$1 AND email=$2', [orgId, u.email])).length) return 'board';
     if ((await rows('SELECT l.id FROM lots l JOIN lot_owners o ON o.lot_id=l.id WHERE l.org_id=$1 AND o.email=$2 LIMIT 1', [orgId, u.email])).length) return 'owner';
-    const held = await rows('SELECT p.expires_at FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.proxy_email=$2 AND p.revoked=false', [orgId, u.email]);
-    return held.some(p => new Date(p.expires_at) > Date.now()) ? 'proxy' : null;
+    if ((await homes.unitsOf(orgId, u.email)).length) return 'resident';
+    return await holdsProxy(u, orgId) ? 'proxy' : null;
   }
-  const { alert, announce, mailingList } = registerMail(app, { pool, me: (req) => me(req), roleIn, mail });
+  async function holdsProxy(u, orgId) {
+    const held = await rows('SELECT p.expires_at FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.proxy_email=$2 AND p.revoked=false', [orgId, u.email]);
+    return held.some(p => new Date(p.expires_at) > Date.now());
+  }
+  const { alert, announce, mailingList } = registerMail(app, { pool, homes, me: (req) => me(req), roleIn, mail });
   // Board members have two jobs, and pick which one they are doing. In resident view the server treats them as an ordinary
   // owner, so they see exactly what their neighbors would. The cookie can only take access away, never add it.
   const asResident = (req, role) => role === 'board' && req.cookies.view === 'resident' ? 'owner' : role;
@@ -79,13 +86,17 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const me = async (req, orgId) => {
     const c = req.cookies.sid && req.unsignCookie(req.cookies.sid);
     const u = c?.valid ? (await rows('SELECT id, email, name FROM users WHERE id=$1', [c.value]))[0] : null;
-    return u ? (orgId === undefined ? u : { ...u, role: asResident(req, await roleIn(u, orgId)) }) : null;
+    if (!u || orgId === undefined) return u;
+    const role = asResident(req, await roleIn(u, orgId));
+    // An owner may give a proxy to the person who rents from them, who can then act at meetings as well.
+    return { ...u, role, ...(role === 'resident' ? { proxy: await holdsProxy(u, orgId) } : {}) };
   };
   // The user, if they have one of these roles in the community. Otherwise it replies and returns null. An outsider gets the
-  // same answer as for a community that does not exist.
+  // same answer as for a community that does not exist. Residents are refused unless a page names them.
+  const EVERYONE = ['board', 'owner', 'resident'];
   async function access(req, reply, orgId, roles = ['board', 'owner']) {
     const u = await me(req, orgId);
-    if (u?.role && roles.includes(u.role)) return u;
+    if (u?.role && (roles.includes(u.role) || (u.proxy && roles.includes('proxy')))) return u;
     if (!u) reply.code(401).send({ error: 'login required' });
     else if (!u.role) reply.code(404).send({ error: 'community not found' });
     else reply.code(403).send({ error: roles.length === 1 ? 'board only' : 'owners only' });
@@ -95,7 +106,11 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const list = [];
     for (const o of await rows('SELECT id, name FROM orgs ORDER BY name')) {
       const role = await roleIn(u, o.id);
-      if (role) list.push({ ...o, role: asResident(req, role), can_board: role === 'board', lots: await rows('SELECT l.id, l.address FROM lots l JOIN lot_owners w ON w.lot_id=l.id WHERE l.org_id=$1 AND w.email=$2 ORDER BY l.address', [o.id, u.email]) });
+      if (!role) continue;
+      const lots = [];
+      for (const l of await rows('SELECT l.* FROM lots l JOIN lot_owners w ON w.lot_id=l.id WHERE l.org_id=$1 AND w.email=$2 ORDER BY l.address', [o.id, u.email])) lots.push({ id: l.id, address: l.address, to_answer: toAnswer(l, await homes.inUnit(l.id)) });
+      list.push({ ...o, role: asResident(req, role), can_board: role === 'board', lots,
+        ...(role === 'resident' ? { lives_in: (await homes.unitsOf(o.id, u.email)).map(l => ({ id: l.id, address: l.address })), proxy: await holdsProxy(u, o.id) } : {}) });
     }
     return list;
   }
@@ -104,14 +119,15 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   const canCreate = async () => demo || openSignup || !(await rows('SELECT id FROM orgs LIMIT 1')).length;
 
   const getOrg = async (id) => (await pool.query('SELECT * FROM orgs WHERE id=$1', [id])).rows[0];
-  // Loads a ticket for the person who filed it or a board member. A violation is open to the unit's owners instead, unless
+  // Loads a ticket for the person who filed it or a board member. What a resident reports about the home itself is open to
+  // its owners too, since it is theirs to look after. A violation is open to the unit's owners instead, unless
   // it dates from before the unit changed hands. Anyone else gets the same 404 as for a missing ticket.
   async function ticketFor(req, reply) {
     if (!(await me(req))) { reply.code(401).send({ error: 'login required' }); return {}; }
     const t = (await pool.query('SELECT t.*, l.address AS lot_address, l.handover_at FROM tickets t LEFT JOIN lots l ON l.id=t.lot_id WHERE t.id=$1', [req.params.id])).rows[0];
     const u = t && await me(req, t.org_id);
-    const theirs = async () => t.kind !== 'violation' ? t.user_id === u.id && !t.on_behalf
-      : !(t.handover_at && new Date(t.created_at) < new Date(t.handover_at)) && (await rows('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [t.lot_id, u.email])).length > 0;
+    const theirs = async () => (t.kind !== 'violation' && t.user_id === u.id && !t.on_behalf)
+      || (t.kind === 'violation' || t.from_resident) && !(t.handover_at && new Date(t.created_at) < new Date(t.handover_at)) && (await rows('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [t.lot_id, u.email])).length > 0;
     if (!t || !(u.role === 'board' || (u.role && await theirs()))) { reply.code(404).send({ error: 'ticket not found' }); return {}; }
     return { u, t };
   }
@@ -187,7 +203,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
       },
     },
   }, async (req, reply) => {
-    const u = await access(req, reply, req.params.orgId); if (!u) return;
+    const u = await access(req, reply, req.params.orgId, EVERYONE); if (!u) return;
     const org = await getOrg(req.params.orgId);
     if (req.body.client_id) {
       const dup = (await pool.query('SELECT * FROM tickets WHERE client_id=$1 AND user_id=$2', [req.body.client_id, u.id])).rows[0];
@@ -201,9 +217,10 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const board = u.role === 'board';
     if (b.lot_id) {
       const lot = (await pool.query('SELECT * FROM lots WHERE id=$1 AND org_id=$2', [b.lot_id, org.id])).rows[0];
-      const mine = lot && (await pool.query('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [lot.id, u.email])).rows.length > 0;
+      const mine = lot && ((await pool.query('SELECT lot_id FROM lot_owners WHERE lot_id=$1 AND email=$2', [lot.id, u.email])).rows.length > 0 || (u.role === 'resident' && (await homes.unitsOf(org.id, u.email)).some(l => l.id === lot.id)));
       if (!lot || (!board && !mine)) return reply.code(403).send({ error: 'not your lot' });
     }
+    if (u.role === 'resident' && TOPICS.includes(category)) b.lot_id = null; // a question or a rule report stays between them and the board
     // A rule report can name any unit in the community. Only the board and the person reporting can see that.
     if ((b.about_lot_id || b.rule_id) && category !== REPORT) return reply.code(400).send({ error: 'only a rule report can name another unit or a rule' });
     if (b.about_lot_id && !(await rows('SELECT id FROM lots WHERE id=$1 AND org_id=$2', [b.about_lot_id, org.id])).length) return reply.code(400).send({ error: 'unit not found' });
@@ -213,14 +230,16 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const name = board && (b.requester_name || b.requester_contact) ? b.requester_name || b.requester_contact : u.name;
     const onBehalf = board && !!(b.requester_name || b.requester_contact);
     const contact = onBehalf ? b.requester_contact || null : u.email;
+    const living = u.role === 'resident' ? await homes.unitsOf(org.id, u.email) : [];
     const due = new Date(Date.now() + org.sla_hours * 3600 * 1000), fixBy = endOfDay(Date.now() + org.fix_days * 864e5);
     await pool.query(
-      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf, fix_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      `INSERT INTO tickets (id, org_id, title, description, requester_name, requester_contact, channel, due_at, user_id, lot_id, category, client_id, about_lot_id, rule_id, on_behalf, fix_by, from_resident)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [id, org.id, b.title, b.description ?? null, name, contact, channel,
-       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString()]);
+       due.toISOString(), u.id, b.lot_id || null, category, b.client_id ?? null, b.about_lot_id || null, b.rule_id || null, onBehalf, fixBy.toISOString(), living.length ? residentLabel((living.find(l => l.id === b.lot_id) ?? living[0]).occupancy) : null]);
     await log(id, 'created', `via ${channel}`);
     await alert(id, 'board', TOPICS.includes(category) ? 'New question or report' : 'New request', u.id);
+    if (living.length && b.lot_id) await alert(id, 'unit', 'Reported by the person living in your unit', u.id);
     return reply.code(201).send({ receipt: { ticket_id: id, status: 'submitted', respond_by: due.toISOString(), fix_by: fixBy.toISOString(), attachments: 0 } });
   });
 
@@ -269,6 +288,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
       await log(t.id, 'status_changed', 'submitted -> acknowledged');
     }
     if (!internal) await (u.role === 'board' ? alert(t.id, 'owner', 'The board replied', u.id) : alert(t.id, 'board', 'New message', u.id));
+    if (!internal && u.role !== 'board' && t.from_resident && t.user_id !== u.id) await alert(t.id, 'owner', 'The owner of your home replied', u.id);
     return reply.code(201).send({ id: rows[0].id });
   });
   app.post('/tickets/:id/read', {
@@ -286,18 +306,20 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const a = await pool.query('SELECT a.id, a.filename, a.mime, a.size, a.sha256, a.internal, a.created_at, a.user_id, w.name AS author, w.email FROM attachments a LEFT JOIN users w ON w.id=a.user_id WHERE a.ticket_id=$1 ORDER BY a.created_at', [t.id]);
     const m = await pool.query('SELECT m.id, m.body, m.internal, m.created_at, m.user_id, w.name AS author, w.email FROM messages m LEFT JOIN users w ON w.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.id', [t.id]);
     const boardEmails = new Set((await rows('SELECT email FROM org_board WHERE org_id=$1', [t.org_id])).map(r => r.email));
-    const visible = list => list.filter(r => board || !r.internal).map(({ user_id, email, ...r }) => ({ ...r, author_role: boardEmails.has(email) ? 'board' : 'owner', mine: user_id === u.id }));
+    const visible = list => list.filter(r => board || !r.internal).map(({ user_id, email, ...r }) => ({ ...r, author_role: boardEmails.has(email) ? 'board' : t.from_resident && user_id === t.user_id ? t.from_resident.toLowerCase() : 'owner', mine: user_id === u.id }));
     const e = await pool.query('SELECT type, detail, created_at FROM events WHERE ticket_id=$1 ORDER BY id', [req.params.id]);
     const { handover_at, report_id, ...ticket } = t;
     if (board) {
       ticket.report_id = report_id;
       if (t.kind === 'request' && !TOPICS.includes(t.category)) ticket.types = [...new Set([...typesFor(await getOrg(t.org_id)), t.category])];
       if (!t.on_behalf) ticket.from_units = (await rows('SELECT l.address FROM lots l JOIN lot_owners o ON o.lot_id=l.id JOIN users w ON w.email=o.email WHERE l.org_id=$1 AND w.id=$2 ORDER BY l.address', [t.org_id, t.user_id])).map(r => r.address);
+      if (t.from_resident) ticket.from_units = (await homes.unitsOf(t.org_id, (await rows('SELECT email FROM users WHERE id=$1', [t.user_id]))[0]?.email)).map(l => l.address);
+      if (t.lot_id || t.about_lot_id) ticket.occupancy = (await rows('SELECT occupancy FROM lots WHERE id=$1', [t.about_lot_id ?? t.lot_id]))[0]?.occupancy ?? null;
       ticket.led_to = (await rows('SELECT id FROM tickets WHERE report_id=$1', [t.id]))[0]?.id ?? null;
     }
     if (t.about_lot_id) ticket.about_address = (await rows('SELECT address FROM lots WHERE id=$1', [t.about_lot_id]))[0]?.address;
     if (t.rule_id && t.kind === 'request') ticket.rule_title = (await rows('SELECT title FROM house_rules WHERE id=$1', [t.rule_id]))[0]?.title;
-    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: e.rows, repair: await repairs.repairFor(t, u) };
+    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: u.role === 'resident' ? e.rows.map(x => x.type === 'repair_finished' ? { ...x, detail: x.detail.replace(/, \$[\d,.]+$/, '') } : x) : e.rows, repair: await repairs.repairFor(t, u) };
   });
 
   app.get('/orgs/:orgId/categories', async (req, reply) => {
@@ -305,13 +327,16 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return org ? { categories: categoriesFor(org), topics: TOPICS } : reply.code(404).send({ error: 'org not found' });
   });
 
-  // Owners only ever see their own requests. The board sees all of them, or just its own with ?mine=1.
+  // Owners only ever see their own requests, and what the people living in their units report about the home. The board sees all of them, or just its own with ?mine=1.
   app.get('/orgs/:orgId/tickets', async (req, reply) => {
-    const u = await access(req, reply, req.params.orgId); if (!u) return;
+    const u = await access(req, reply, req.params.orgId, EVERYONE); if (!u) return;
     const { status, mine } = req.query;
     const where = ['t.org_id=$1', "t.kind='request'"], args = [req.params.orgId];
     if (status) where.push(`t.status=$${args.push(status)}`);
-    if (u.role !== 'board' || mine === '1') where.push(`t.user_id=$${args.push(u.id)}`);
+    if (u.role !== 'board' || mine === '1') {
+      const own = `t.user_id=$${args.push(u.id)}`, units = u.role !== 'owner' ? [] : (await pool.query('SELECT l.id, l.handover_at FROM lots l JOIN lot_owners w ON w.lot_id=l.id WHERE l.org_id=$1 AND w.email=$2', [req.params.orgId, u.email])).rows;
+      where.push(`(${[own, ...units.map(l => `(t.from_resident IS NOT NULL AND t.lot_id=$${args.push(l.id)}${l.handover_at ? ` AND t.created_at>=$${args.push(new Date(l.handover_at).toISOString())}` : ''})`)].join(' OR ')})`);
+    }
     if (u.role !== 'board') where.push('t.on_behalf=false'); // logged as the board for someone else
     const { rows } = await pool.query(
       `SELECT t.*, l.address AS lot_address FROM tickets t LEFT JOIN lots l ON l.id=t.lot_id
@@ -441,13 +466,14 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
-  const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
+  const { audit } = await registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
   await registerCommunity(app, { pool, me, access, audit, announce, mailingList, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });
   await registerPay(app, { pool, me, access, audit, pay, demo });
+  registerOccupancy(app, { pool, me, audit, store: homes });
   repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, isRepair: (t) => t.kind === 'request' && !TOPICS.includes(t.category) });
-  await registerHomes(app, { pool, me, access, audit, log });
+  await registerHomes(app, { pool, homes, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;
 }
