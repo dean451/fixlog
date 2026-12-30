@@ -22,7 +22,7 @@ header{background:#fff;border-bottom:1px solid var(--line)}
 .tabs a{display:flex;align-items:center;color:var(--soft);text-decoration:none;font-weight:600}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--act)}
 .side svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .count{min-width:20px;padding:0 6px;border-radius:10px;background:var(--act);color:#fff;font-size:.75rem;line-height:20px;text-align:center}
-main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}
+main{max-width:992px;margin:auto;padding:28px 16px 80px;display:grid;gap:20px}main>*{min-width:0}main>form,main>.read{max-width:680px}.part{display:grid;gap:20px}.part>*{min-width:0}
 .cols{display:grid;gap:28px;align-items:start}.cols>div{display:grid;gap:14px;min-width:0}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:14px;box-shadow:var(--lift);min-width:0}
 a.card{color:inherit;text-decoration:none}a.card:hover{border-color:#b9c4d0}
@@ -195,7 +195,7 @@ const RULES={present:'More than half of the ownership at the meeting',majority_a
 const SECTIONS={
  requests:['Requests',[['requests','Open'],['done','Done'],['violations','Violations'],['resales','Selling a unit']]],
  meetings:['Meetings',[['meetings','Upcoming'],['voting','Voting'],['proxies','Proxies'],['past','Past']]],
- community:['Community',[['announcements','News'],['calendar','Calendar'],['documents','Rules and documents'],['contacts','People'],['costs','Who gets paid']]],
+ community:['Community',[['announcements','News'],['calendar','Calendar'],['documents','Rules and documents'],['contacts','Contacts'],['directory','Directory'],['costs','Who gets paid']]],
  manage:['Manage',[['settings','Community'],['units','Units'],['rules','Voting rules'],['audit','Audit log']]]};
 const section=(tab,at,action='')=>`<div class="row between"><h1>${SECTIONS[tab][0]}</h1>${action}</div>
   <nav class="subs" aria-label="${SECTIONS[tab][0]}">${SECTIONS[tab][1].map(([h,t])=>`<a href="#/${h}" ${h===at?'aria-current="page"':''}>${t}</a>`).join('')}</nav>`;
@@ -213,6 +213,10 @@ const options=(list,at)=>list.map(([v,t])=>`<option value="${esc(v)}" ${v===at?'
 const fixDay=t=>t.due_at.slice(0,10),fixBy=t=>new Date(fixDay(t)+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'});
 const violationTag=t=>t.status==='done'?`<span class="tag ok">${t.outcome==='withdrawn'?'Withdrawn':'Fixed'}</span>`:new Date().toLocaleDateString('en-CA')>fixDay(t)?`<span class="tag bad">Was due ${fixBy(t)}</span>`:`<span class="tag">Fix by ${fixBy(t)}</span>`;
 const violationCard=v=>`<a class="card" href="#/request/${v.id}"><div class="row between"><h2>${esc(v.title)}</h2><span class="row">${v.unread?'<span class="tag new">New reply</span>':''}${violationTag(v)}</span></div><p class="soft">${esc(v.address)}, ${esc(v.category)}</p></a>`;
+// A bare number says nothing on its own. A street address does.
+const unitName=a=>/^[a-z]?-?\d+-?[a-z]?$/i.test(a)?`Unit ${a}`:a;
+// Someone asked for a list of units may type how many there are.
+const oneUnit=async list=>list.length!==1||!/^\d+$/.test(list[0])||ask({title:'Just one unit?',body:`This adds a single unit called ${list[0]}, not ${list[0]} units. To add more, put each one on its own line.`,ok:'Add one unit'});
 const personForm=(unit,p)=>`<form data-submit="savePerson" data-unit="${esc(unit)}" data-id="${esc(p.id??'')}"><div class="two"><label class="f">Name<input name="name" required maxlength="100" value="${esc(p.name)}"></label><label class="f">Relation<input name="relation" maxlength="100" placeholder="Owner, tenant, property manager" value="${esc(p.relation)}"></label>
   <label class="f">Phone<input name="phone" type="tel" maxlength="50" value="${esc(p.phone)}"></label><label class="f">Email<input name="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div>
   <fieldset><legend>Neighbors can see</legend>${[['share_name','Name and unit'],['share_phone','Phone'],['share_email','Email']].map(([k,t])=>`<label class="opt"><input type="checkbox" name="${k}" data-change="share" ${p[k]?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
@@ -333,7 +337,7 @@ function givenRow(v,l){
 const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.length,'proxy','proxies')} on file`:'No proxies on file yet'}</h2>${v.proxies.length?`<table><thead><tr><th>Unit</th><th>Held by</th><th>Signed</th></tr></thead><tbody>${v.proxies.map(p=>`<tr><td>${esc(p.address)}</td><td>${esc(p.holder)}<br><span class="soft">${scopeText(p)}${p.source==='paper'?', on paper':''}</span></td><td><a href="#/proxy/${p.id}">${when(p.signed_at)}</a></td></tr>`).join('')}</tbody></table>`:''}</div>`;
 const signLink=(v,l,t)=>`<a class="btn" href="#/sign/${v.meeting.id}~${encodeURIComponent(l.id)}">${t}</a>`;
 const auditText=e=>{const u=e.unit??'A unit';return {
-  meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',
+  meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',units_added:`Added ${e.title}`,unit_renamed:`Unit renamed: ${e.title}`,
   checkin:`${u} checked in${e.via==='proxy'?' by proxy':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: check-in undone`,
   proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
   unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
@@ -452,26 +456,28 @@ const pages={
  'edit-rule':id=>entryForm('house-rules',id),
  'edit-info':id=>entryForm('info',id),
  // ---- a unit's own page
- async unit(id){
-  if(!id&&com.lots.length!==1)return `<h1>My units</h1>${com.lots.length?`<div class="units">${com.lots.map(l=>`<a href="#/unit/${encodeURIComponent(l.id)}"><b>${esc(l.address)}</b></a>`).join('')}</div>${dataCard()}`:`<p class="read">No unit is linked to ${esc(me.user.email)} yet. The board can add you under Manage, Units.</p>`}`;
+ async unit(id,tab){
+  if(!id&&com.lots.length!==1)return `<h1>My units</h1>${com.lots.length?`<div class="units">${com.lots.map(l=>`<a href="#/unit/${encodeURIComponent(l.id)}"><b>${esc(unitName(l.address))}</b></a>`).join('')}</div>${dataCard()}`:`<p class="read">No unit is linked to ${esc(me.user.email)} yet. The board can add you under Manage, Units.</p>`}`;
   const lot=id?decodeURIComponent(id):com.lots[0].id,[v,{violations}]=await Promise.all([api('GET',`/units/${encodeURIComponent(lot)}/home`),api('GET',`/orgs/${ORG}/violations`)]);
   const u=v.unit,mine=violations.filter(x=>x.lot_id===u.id&&(v.is_owner?x.mine:true)),open=mine.filter(x=>x.status!=='done'),closed=mine.filter(x=>x.status==='done');
   const seen=p=>p.share_name?`Neighbors see ${['name',p.share_phone&&p.phone&&'phone',p.share_email&&p.email&&'email'].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' and $1')}`:'Hidden from neighbors';
-  const look=l=>`<li><div><b>${esc(l.by)}</b><br><span class="soft">${{page:'Opened this page',export:'Downloaded community records',resale:'Opened a resale packet'}[l.what]}</span></div><span class="soft">${when(l.at)}</span></li>`;
   const who=p=>`<b>${esc(p.name)}</b>${p.relation?` <span class="soft">${esc(p.relation)}</span>`:''}<br><span class="soft">${[p.phone,p.email].filter(Boolean).map(esc).join(', ')||'No phone or email'}<br>${seen(p)}</span>`;
-  return `${v.is_owner?'':'<div><a href="#/units">Back to units</a></div>'}<h1>${esc(u.address)}</h1><div class="cols"><div>
-    <h2>People</h2><p class="soft">${v.is_owner?'The board can see everyone here. Neighbors see only what you tick.':'Only the owners can change this.'}</p>
+  const tabs=[['household','Household'],['violations',`Violations${open.length?` (${open.length})`:''}`],['records','Records']],at=tabs.some(([k])=>k===tab)?tab:'household';
+  const back=v.is_owner?com.lots.length>1&&['#/unit','All my units']:['#/units','Back to units'];
+  const parts={
+   household:()=>`<h2>People</h2><p class="read soft">${v.is_owner?'Who lives here, and anyone else the board should know how to reach. The board can see everyone you add. Neighbors see only what you tick.':'Only the owners can change this.'}</p>
     <div class="card">${v.people.map(p=>p.can_edit?`<details class="who-row"><summary><span class="who-is">${who(p)}</span><span class="edit">Edit</span></summary>${personForm(u.id,p)}</details>`:`<div class="who-row">${who(p)}</div>`).join('')||'<p>Nobody listed yet.</p>'}
      ${v.is_owner?`<details class="who-row"><summary><span class="edit">Add a person</span></summary>${personForm(u.id,v.people.some(p=>p.email===me.user.email)?{}:{name:me.user.name,email:me.user.email,relation:'Owner'})}</details>`:''}</div>
-    ${v.is_owner?'<p><a href="#/directory">See the neighbor directory</a></p>':''}</div><div>
-    <h2>Violations</h2>${open.map(violationCard).join('')||'<div class="card"><p>No open violations.</p></div>'}${closed.length?`<details class="card"><summary>${many(closed.length,'closed violation')}</summary>${closed.map(violationCard).join('')}</details>`:''}
-    <h2>Mailing address</h2>${v.is_owner?`<form class="card" data-submit="mailing" data-id="${esc(u.id)}"><label class="f">Where to send letters, if not to this unit<textarea name="mailing" rows="3" maxlength="300">${esc(u.mailing)}</textarea></label><div><button>Save address</button></div></form>`:`<div class="card"><p class="pre">${esc(u.mailing||'Same as the unit')}</p></div>`}
-    <h2>On record</h2><div class="card"><table><tbody><tr><th scope="row">Owners</th><td>${v.owners.map(esc).join('<br>')||'None linked'}</td></tr><tr><th scope="row">Share of ownership</th><td>${+u.share_pct.toFixed(6)}%</td></tr><tr><th scope="row">Assessments</th><td>${u.good_standing?'Up to date':'Marked as behind'}</td></tr></tbody></table>${v.is_owner?'<p class="soft">The board keeps these. Ask them if something is wrong.</p>':''}</div>
-    ${v.is_owner?`<h2>Who opened your details</h2><div class="card">${v.lookups.length?`<ul class="runs">${v.lookups.slice(0,5).map(look).join('')}</ul>${v.lookups.length>5?`<details><summary>${many(v.lookups.length-5,'earlier time')}</summary><ul class="runs">${v.lookups.slice(5).map(look).join('')}</ul></details>`:''}`:'<p>No board member has opened this page.</p>'}<p class="soft">This lists board members who opened this page, prepared a resale packet or downloaded the community's records. They also see owners' emails in the list of units, which isn't recorded here.</p></div>
-    <h2>Selling?</h2><div class="card"><p>The papers your buyer needs are free.</p><div><a class="btn" href="#/resales">Get a resale packet</a></div></div>${dataCard()}`:''}</div></div>`},
+    <h2>Mailing address</h2>${v.is_owner?`<form class="card" data-submit="mailing" data-id="${esc(u.id)}"><label class="f">Where to send letters, if not to this unit<textarea name="mailing" rows="3" maxlength="300">${esc(u.mailing)}</textarea></label><div><button>Save address</button></div></form>`:`<div class="card"><p class="pre">${esc(u.mailing||'Same as the unit')}</p></div>`}`,
+   violations:()=>`${open.map(violationCard).join('')||'<div class="card"><p>No open violations.</p></div>'}${closed.length?`<details class="card"><summary>${many(closed.length,'closed violation')}</summary>${closed.map(violationCard).join('')}</details>`:''}`,
+   records:()=>`<h2>On record</h2><div class="card"><table><tbody><tr><th scope="row">Owners</th><td>${v.owners.map(esc).join('<br>')||'None linked'}</td></tr><tr><th scope="row">Share of ownership</th><td>${+u.share_pct.toFixed(6)}%</td></tr><tr><th scope="row">Assessments</th><td>${u.good_standing?'Up to date':'Marked as behind'}</td></tr></tbody></table>${v.is_owner?'<p class="soft">The board keeps these. Ask them if something is wrong.</p>':board()?`<div><button data-do="renameUnit" data-id="${esc(u.id)}" data-name="${esc(u.address)}">Rename unit</button></div>`:''}</div>
+    ${v.is_owner?'<h2>Selling?</h2><div class="card"><p>The papers your buyer needs are free.</p><div><a class="btn" href="#/resales">Get a resale packet</a></div></div>'+dataCard():''}`};
+  return `${back?`<div><a href="${back[0]}">${back[1]}</a></div>`:''}<h1>${esc(unitName(u.address))}</h1>
+   <nav class="subs" aria-label="${esc(unitName(u.address))}">${tabs.map(([k,t])=>`<a href="#/unit/${encodeURIComponent(u.id)}/${k}" ${k===at?'aria-current="page"':''}>${t}</a>`).join('')}</nav>
+   <div class="read part">${parts[at]()}</div>`},
  async directory(){
   const {units}=await api('GET',`/orgs/${ORG}/directory`);
-  return `${section('community','contacts')}<div><a href="#/contacts">Back to contacts</a></div><h2>Neighbors</h2><p class="read">People who chose to be listed. ${com.lots.length?'<a href="#/unit">Choose what neighbors see about you</a>.':''}</p>
+  return `${section('community','directory')}<h2>Neighbor directory</h2><p class="read">Only people who chose to be listed. ${com.lots.length?'<a href="#/unit">Choose what neighbors see about you</a>.':''}</p>
    ${units.length?`<label class="f">Search<input type="search" data-input="library" autocomplete="off" placeholder="Name or unit"></label><div id="library"><section class="group"><div class="units">${units.flatMap(u=>u.people.map(p=>`<div class="line" data-find="${esc(`${u.address} ${p.name}`.toLowerCase())}"><div><b>${esc(p.name)}</b> <span class="soft">${esc(u.address)}${p.relation?`, ${esc(p.relation)}`:''}</span></div><div class="reach">${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</div></div>`)).join('')}</div></section></div><p id="nolib" role="status" hidden>Nobody matches that.</p>`:'<p>Nobody has chosen to be listed yet.</p>'}`},
  // ---- who gets paid
  async costs(){
@@ -557,7 +563,7 @@ const pages={
   const lines=[['Emergency',c.emergency&&tel(c.emergency)],['Phone',c.phone&&tel(c.phone)],['Email',c.email&&mail(c.email)],['Address',c.address&&esc(c.address)],['Website',c.website&&`<a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website)}</a>`]].filter(l=>l[1]);
   return `${section('community','contacts',board()?'':ASK.replace('class="btn"','class="btn main"'))}<div class="cols"><div class="card"><div class="row between"><h2>${esc(c.name)}</h2>${board()?'<a href="#/settings">Edit</a>':''}</div>
     ${lines.length?`<table><tbody>${lines.map(([k,v])=>`<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">No contact details yet.</p>'}${c.about?`<p class="pre">${esc(c.about)}</p>`:''}</div>
-   <div class="card"><h2>Board and staff</h2>${people.length?`<table><tbody>${people.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.role?`<br><span class="soft">${esc(p.role)}</span>`:''}</td><td>${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">Nobody listed yet.</p>'}</div></div><div class="units"><a href="#/directory"><b>Neighbor directory</b><span class="soft">People who chose to be listed</span></a></div>`},
+   <div class="card"><h2>Board and staff</h2>${people.length?`<table><tbody>${people.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.role?`<br><span class="soft">${esc(p.role)}</span>`:''}</td><td>${[p.phone&&tel(p.phone),p.email&&mail(p.email)].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table>`:'<p class="soft">Nobody listed yet.</p>'}</div></div>`},
  async settings(){
   const v=await api('GET',`/orgs/${ORG}/community`);if(!v.board)throw new Error('board only');
   const c=v.info,t=(k,n,x='')=>`<label class="f">${n}<input name="${k}" value="${esc(c[k])}" ${x}></label>`;
@@ -575,7 +581,7 @@ const pages={
    ${me.communities.length?`<div class="card read" style="padding-block:4px"><table><tbody>${me.communities.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="soft">${{board:'Board member',owner:'Owner',proxy:'You hold a proxy here'}[c.role]}</span></td><td style="text-align:right">${c.id===ORG?'<span class="tag ok">Open now</span>':`<button data-do="switchTo" data-id="${esc(c.id)}">Open</button>`}</td></tr>`).join('')}</tbody></table></div>`
     :`<p class="read">You're not linked to a community yet. If yours already uses Fixlog, ask the board to add ${esc(me.user.email)} to your unit.</p>`}
    ${me.can_create?`<form class="card" data-submit="createCommunity"><h2>Set up a community</h2><label class="f">Name<input name="name" required maxlength="200"></label>
-    <label class="f">Units, homes or lots, one per line<textarea name="units" rows="7" required placeholder="12 Oak Street"></textarea></label><p class="soft">Each one starts with an equal say in votes. You can set different shares, add owners and adjust the voting rules afterwards. You'll be its first board member.</p><div><button class="main">Set up community</button></div></form>`:''}`,
+    <label class="f">Units, homes or lots, one per line<textarea name="units" rows="7" required placeholder="101&#10;102&#10;103"></textarea></label><p class="soft">Each one starts with an equal say in votes. You can set different shares, add owners and adjust the voting rules afterwards. You'll be its first board member.</p><div><button class="main">Set up community</button></div></form>`:''}`,
  requests:()=>requestList(false),
  done:()=>requestList(true),
  new:()=>requestForm(false),
@@ -709,7 +715,9 @@ const pages={
  async units(){
   const {units}=await api('GET',`/orgs/${ORG}/units`),total=units.reduce((s,u)=>s+u.share_pct,0);
   return `${section('manage','units')}
-   <p>${units.length} units, with shares adding up to ${+total.toFixed(3)}%.</p>
+   <p>${many(units.length,'unit')}, with shares adding up to ${+total.toFixed(3)}%.</p>
+   <details class="card" ${units.length<2?'open':''}><summary>Add units</summary><form data-submit="addUnits"><label class="f">One unit per line<textarea name="list" rows="8" required placeholder="101&#10;102&#10;103"></textarea></label>
+    <p class="soft">Every unit gets an equal share. You can paste a column from a spreadsheet. To rename a unit, open it below.</p><div><button class="main">Add units</button></div></form></details>
    <details class="card"><summary>Set ownership shares</summary><form data-submit="shares"><label class="f">One unit per line, then a comma and its share in percent<textarea name="list" rows="8" required placeholder="Unit 101, 0.9615"></textarea></label>
     <p class="soft">If every unit has an equal say, leave this alone. Otherwise copy the shares from your governing documents. All units together must come to 100%.</p><div><button class="main">Save shares</button></div></form></details>
    <div class="card"><table><thead><tr><th>Unit</th><th>Owners</th><th>Current</th></tr></thead><tbody>${units.map(u=>`<tr><td><a href="#/unit/${encodeURIComponent(u.id)}">${esc(u.address)}</a><br><span class="soft">${+u.share_pct.toFixed(6)}%</span></td>
@@ -748,7 +756,7 @@ function addStep(v){const box=el('steps');if(box.children.length>=5)return toast
 const labelSteps=()=>[...el('steps').children].forEach((r,i)=>{r.querySelector('span').textContent=i?`After adjournment ${i}`:'To start';r.querySelector('button').hidden=i===0});
 
 /* ---------- actions ---------- */
-const route=()=>{const [p,id]=location.hash.replace(/^#\//,'').split('/');return pages[p]?[p,id]:['home']};
+const route=()=>{const [p,id,tab]=location.hash.replace(/^#\//,'').split('/');return pages[p]?[p,id,tab]:['home']};
 const here=()=>`/meetings/${route()[1]}`;
 const actions={
  logout:async()=>{await api('POST','/auth/logout');me=com=ORG=null;location.hash='#/home';await boot()},
@@ -765,6 +773,7 @@ const actions={
  addItem:()=>addItem(),
  addElection:()=>addItem('election'),
  removeItem:b=>b.closest('.item').remove(),
+ renameUnit:async b=>{const v=await ask({title:`Rename ${b.dataset.name}`,body:'Its owners, requests and records stay with it.',input:'New name',value:b.dataset.name,ok:'Rename'});if(v===null)return;await api('PATCH','/units/'+encodeURIComponent(b.dataset.id),{address:v});await render();toast('Renamed.')},
  editOwners:async b=>{const v=await ask({title:`Owners of ${b.dataset.name}`,body:`Now: ${b.dataset.owners||'none'}. Enter every owner's email, separated by commas. Co-owners share one vote.`,input:'Emails',optional:true,ok:'Save owners'});if(v===null)return;
   await api('PATCH','/units/'+encodeURIComponent(b.dataset.id),{owners:v.split(',').map(x=>x.trim()).filter(Boolean)});await render();toast('Owners saved.')},
  removeStep:d=>{d.parentElement.remove();labelSteps()},
@@ -797,6 +806,7 @@ const actions={
  vote:async b=>{const {item,lot,name,title,choice}=b.dataset;if(!await ask({title:`Vote ${choice} for ${name}?`,body:`${title}. A vote cannot be changed once cast.`,ok:`Vote ${choice}`}))return;
   await api('POST',`/items/${item}/vote`,{lot_id:lot,choice});await render();toast('Vote recorded.')},
 };
+const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
 const submits={
  savePerson:async f=>{const {unit,id}=f.dataset,body={...Object.fromEntries(['name','relation','phone','email'].map(k=>[k,f[k].value])),...Object.fromEntries(['share_name','share_phone','share_email'].map(k=>[k,f[k].checked]))};
   await api(id?'PATCH':'POST',id?`/people/${id}`:`/units/${encodeURIComponent(unit)}/people`,body);await render();toast('Saved.')},
@@ -828,7 +838,8 @@ const submits={
  boardList:async f=>{const emails=f.emails.value.split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!emails.includes(me.user.email)&&!await ask({title:'Take yourself off the board?',body:'You will lose access to every board page as soon as you save.',ok:'Take me off'}))return;
   await api('PUT',`/orgs/${ORG}/board`,{emails});if(!emails.includes(me.user.email))location.hash='#/home';await boot();toast('Board saved.')},
- createCommunity:async f=>{const r=await api('POST','/communities',{name:f.name.value,units:f.units.value.split('\n').map(x=>x.trim()).filter(Boolean)});localStorage.setItem('community',r.id);view='board';keepView();location.hash='#/settings';await boot();toast('Your community is ready. Add its details here.')},
+ addUnits:async f=>{const units=lines(f.list.value);if(!await oneUnit(units))return;const r=await api('POST',`/orgs/${ORG}/units`,{units});await render();toast(`${many(r.added,'unit')} added.`)},
+ createCommunity:async f=>{const units=lines(f.units.value);if(!await oneUnit(units))return;const r=await api('POST','/communities',{name:f.name.value,units});localStorage.setItem('community',r.id);view='board';keepView();location.hash='#/settings';await boot();toast('Your community is ready. Add its details here.')},
  dev:async f=>{await api('POST','/auth/dev',{email:f.email.value.trim().toLowerCase(),name:f.fullname.value.trim()});await boot()},
  createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
   const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
@@ -911,6 +922,7 @@ const ICONS={
  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
  documents:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
  contacts:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+ directory:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/>',
  costs:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
  settings:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
  units:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',
@@ -956,10 +968,10 @@ document.addEventListener('focusout',e=>{const p=e.target.closest?.('.panel');if
 WIDE.addEventListener('change',()=>{pin(WIDE.matches&&localStorage.getItem('menu')==='open');untuck()});
 let turn=0,shown=null;
 async function render(){
-  if(!me)return;const mine=++turn,[p,id]=com?route():['communities'],key=p+'/'+(id??'');let html;
+  if(!me)return;const mine=++turn,[p,id,sub]=com?route():['communities'],key=[p,id,sub].join('/');let html;
   const other=com?.can_board&&!board()?'<button class="main" data-do="setView" data-view="board">Go to board view</button>':'';
   if(com&&!board()&&BOARD_ONLY.includes(p))html=`<div class="card"><p>${other?'This page is part of board view.':'Only the board can open this page.'}</p><div class="row">${other}<a class="btn" href="#/home">Go home</a></div></div>`;
-  else try{html=await pages[p](id)}catch(e){if(mine!==turn)return;fail(e);if(!me)return;html=`<div class="card"><p>This page could not be loaded.${other?' It may only be open to the board.':''}</p><div class="row">${other}<a class="btn" href="#/home">Go home</a></div></div>`}
+  else try{html=await pages[p](id,sub)}catch(e){if(mine!==turn)return;fail(e);if(!me)return;html=`<div class="card"><p>This page could not be loaded.${other?' It may only be open to the board.':''}</p><div class="row">${other}<a class="btn" href="#/home">Go home</a></div></div>`}
   if(mine!==turn||!me)return; // a newer page was opened while this one loaded
   el('main').innerHTML=html;
   const tab=myTabs().find(t=>t[3].includes(p))??TABS[0];

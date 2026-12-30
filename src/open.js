@@ -1,4 +1,4 @@
-// Keeping costs down and records open: who gets paid, free resale packets, one-click export, and who looked at what.
+// Keeping costs down and records open: who gets paid, free resale packets and one-click export.
 import { randomUUID, createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { join } from 'node:path';
@@ -34,7 +34,7 @@ const cell = (v) => { const s = v === null || v === undefined ? '' : v instanceo
 const csv = (cols, rows) => '\ufeff' + [cols, ...rows.map(r => cols.map(c => r[c]))].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 const html = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-export async function registerOpen(app, { pool, me, access, audit, uploadDir, exportKey, looked }) {
+export async function registerOpen(app, { pool, me, access, audit, uploadDir }) {
   const q = async (s, p = []) => (await pool.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
   const bad = (r, c, e) => r.code(c).send({ error: e });
@@ -134,7 +134,6 @@ export async function registerOpen(app, { pool, me, access, audit, uploadDir, ex
     const { u, r, mine } = await resaleFor(req, reply); if (!r) return;
     const view = { resale: { ...brief(r), mine }, certificate: r.doc ? JSON.parse(r.doc) : null, hash: r.doc_hash, intact: !r.doc || createHash('sha256').update(r.doc).digest('hex') === r.doc_hash };
     if (u.role !== 'board') return view;
-    if (!mine) await looked(req, u, r.lot_id, 'resale');
     if (r.status !== 'requested') return view;
     const saved = await one('SELECT answers FROM resale_answers WHERE org_id=$1', [r.org_id]);
     return { ...view, form: { questions: QUESTIONS.map(([key, scope, label, hint]) => ({ key, scope, label, hint })), papers: PAPERS.map(([key, label]) => ({ key, label })), saved: saved ? JSON.parse(saved.answers) : { answers: {}, papers: {} }, fees: await saleFees(r.org_id),
@@ -188,7 +187,6 @@ Fingerprint ${html(hash)}</small></p></html>`;
   app.get('/resales/:id/packet.zip', async (req, reply) => {
     const { u, r, mine } = await resaleFor(req, reply); if (!r) return;
     if (r.status !== 'ready') return bad(reply, 409, 'this packet is not ready yet');
-    if (!mine) await looked(req, u, r.lot_id, 'resale');
     const c = JSON.parse(r.doc);
     return download(reply, `${safeName(`Resale packet ${c.unit}`)}.zip`, (async function* () {
       yield { name: 'Resale certificate.html', text: page(c, r.doc_hash) };
@@ -203,7 +201,7 @@ Fingerprint ${html(hash)}</small></p></html>`;
   app.get('/orgs/:orgId/export.zip', async (req, reply) => {
     const u = await member(req, reply); if (!u) return;
     const org = req.params.orgId, isBoard = u.role === 'board', name = (await one('SELECT name FROM orgs WHERE id=$1', [org])).name;
-    const headers = { cookie: req.headers.cookie, 'x-export': exportKey };
+    const headers = { cookie: req.headers.cookie };
     // Someone who loses access while the export runs, or a record that goes away, is left out. Anything else stops it.
     const get = async (url) => { const r = await app.inject({ method: 'GET', url, headers }); if (r.statusCode === 200) return r.json(); if ([403, 404].includes(r.statusCode)) return null; throw new Error(`export: ${url} answered ${r.statusCode}`); };
     const at = (path) => get(`/orgs/${encodeURIComponent(org)}/${path}`);

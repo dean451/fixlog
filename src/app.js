@@ -410,15 +410,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
 
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle });
   await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
-  // Owners can see which board members opened their private details. Repeats within an hour count once. exportKey marks the
-  // requests an export makes to this server, so they are listed as an export; it never leaves this process.
-  const exportKey = randomUUID();
-  async function looked(req, u, lotId, what) {
-    if (req.headers['x-export'] === exportKey) what = 'export';
-    const last = (await rows('SELECT created_at FROM lookups WHERE lot_id=$1 AND user_id=$2 AND what=$3 ORDER BY id DESC LIMIT 1', [lotId, u.id, what]))[0];
-    if (!last || Date.now() - new Date(last.created_at) > 36e5) await pool.query('INSERT INTO lookups (lot_id, user_id, what, created_at) VALUES ($1,$2,$3,$4)', [lotId, u.id, what, new Date().toISOString()]);
-  }
-  await registerHomes(app, { pool, me, access, audit, log, looked });
-  await registerOpen(app, { pool, me, access, audit, uploadDir, exportKey, looked });
+  await registerHomes(app, { pool, me, access, audit, log });
+  await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;
 }

@@ -63,19 +63,6 @@ test('every owner sees who gets paid, and a price change or removal never happen
 });
 const seedOther = (pool) => pool.query("INSERT INTO orgs (id,name,kind,created_by) VALUES ('other','Other','hoa','z')");
 
-test('owners see which board members opened their details, and neighbors do not', async () => {
-  const { ann, bob, cat, bobs } = await setup();
-  assert.deepEqual((await bob('GET', `/units/${bobs}/home`)).lookups, []);
-  const seen = await ann('GET', `/units/${bobs}/home`);
-  assert.equal(seen.lookups, null);
-  await ann('GET', `/units/${bobs}/home`); // the same hour counts once
-  await cat('GET', `/units/${bobs}/home`); // refused, so nothing was seen
-  assert.equal((await ann.zip(`${O}/export.zip`))['README.txt'].includes('private'), true);
-  const { lookups } = await bob('GET', `/units/${bobs}/home`);
-  assert.deepEqual(lookups.map(l => [l.what, l.by]), [['export', 'ann@x.com'], ['page', 'ann@x.com']]);
-  await ann('PATCH', `/units/${bobs}`, { owners: ['new@x.com'] }); // sold
-});
-
 const answers = Object.fromEntries(['dues', 'unpaid', 'other_unpaid', 'alterations', 'transfer_limits', 'projects', 'reserves', 'judgments', 'lawsuits', 'insurance', 'code_notices', 'leasehold', 'manager'].map(k => [k, k === 'unpaid' ? 'Owes <b>$12</b>' : 'None']));
 test('a resale packet is free, private to the owners and the board, and fixed once issued', async () => {
   const { ann, bob, cat, user, bobs, pool, app } = await setup();
@@ -109,12 +96,11 @@ test('a resale packet is free, private to the owners and the board, and fixed on
   const next = (await bob('POST', `/units/${bobs}/resale`, {})).id, saved = (await ann('GET', `/resales/${next}`)).form.saved.answers;
   assert.equal(saved.reserves, 'None'); assert.equal(saved.unpaid, undefined);
   assert.equal((await bob('POST', `/resales/${next}/cancel`)).code, 200);
-  // Sold: the new owner sees neither the packet nor who looked.
+  // Sold: the new owner sees neither the packet nor the earlier requests.
   await ann('PATCH', `/units/${bobs}`, { owners: ['new@x.com'] });
   const neu = await user('new@x.com');
   assert.equal((await neu('GET', `/resales/${id}`)).code, 404);
   assert.deepEqual((await neu('GET', `${O}/resales`)).resales, []);
-  assert.deepEqual((await neu('GET', `/units/${bobs}/home`)).lookups, []);
   assert.equal((await bob('GET', `/resales/${id}`)).code, 404);
   assert.equal((await app.inject('/audit/verify')).json().ok, true);
   const { doc: issued } = (await pool.query('SELECT doc FROM resales WHERE id=$1', [id])).rows[0];
