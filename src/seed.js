@@ -27,6 +27,19 @@ export async function seed(pool, units = 20) {
     await pool.query('INSERT INTO costs (id,org_id,payee,purpose,amount_cents,period,paid_by,on_sale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [c, 'hoa1', payee, purpose, cents, period, paid_by, on_sale]);
     await pool.query("INSERT INTO cost_changes (org_id,cost_id,change,payee,purpose,amount_cents,period,paid_by) VALUES ('hoa1',$1,'added',$2,$3,$4,$5,$6)", [c, payee, purpose, cents, period, paid_by]);
   }
+  if (units >= 40) { // more companies, and prices that went up during the year, so the charts have something to show
+    for (const [payee, purpose, cents] of [['Example Water Utility', 'Water and sewer', 185000], ['Example Waste Service', 'Trash pickup', 64000], ['Example Pool Service', 'Pool care', 42000], ['Example Pest Control', 'Pest control', 16000]]) {
+      const c = randomUUID();
+      await pool.query("INSERT INTO costs (id,org_id,payee,purpose,amount_cents,period,paid_by) VALUES ($1,'hoa1',$2,$3,$4,'month','dues')", [c, payee, purpose, cents]);
+      await pool.query("INSERT INTO cost_changes (org_id,cost_id,change,payee,purpose,amount_cents,period,paid_by) VALUES ('hoa1',$1,'added',$2,$3,$4,'month','dues')", [c, payee, purpose, cents]);
+    }
+    const monthsAgo = n => new Date(new Date().getFullYear(), new Date().getMonth() - n, 10).toISOString();
+    for (const [purpose, was, n] of [['Managing the community', 205000, 7], ['Water and sewer', 172000, 3]]) {
+      const c = (await pool.query("SELECT * FROM costs WHERE org_id='hoa1' AND purpose=$1", [purpose])).rows[0];
+      await pool.query('UPDATE cost_changes SET amount_cents=$1, created_at=$2 WHERE cost_id=$3', [was, monthsAgo(14), c.id]);
+      await pool.query("INSERT INTO cost_changes (org_id,cost_id,change,payee,purpose,amount_cents,period,paid_by,created_at) VALUES ('hoa1',$1,'changed',$2,$3,$4,'month','dues',$5)", [c.id, c.payee, purpose, c.amount_cents, monthsAgo(n)]);
+    }
+  }
   if (units >= 40) { // three months of dues by square footage. The charges are posted when the server starts.
     const months = [2, 1, 0].map(n => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - n, 1)).toISOString().slice(0, 7); }), amounts = {};
     for (let n = 101; n < 101 + units; n++) { const sqft = [720, 850, 980, 1240][n % 4]; amounts[`lot${n}`] = Math.round(sqft * 38); await pool.query('UPDATE lots SET sqft=$1 WHERE id=$2', [sqft, `lot${n}`]); }

@@ -113,7 +113,7 @@ Fixlog can't collect real money yet. Bank payments and autopay work in the demo 
 
 ## Costs down, records open
 Fixlog exists to lower what owners pay. It has no fees for members, and nothing here should add one.
-- **Who gets paid** (Community): every company the community pays and every fee owners pay on top of dues. Owners see each line, and each change or removal stays listed.
+- **Who gets paid** (Community): every company the community pays and every fee owners pay on top of dues. Owners see each line, and each change or removal stays listed. Charts show where dues go, the largest payments and how prices changed over 12 months.
 - **Selling a unit** (Requests): a free resale packet. The board answers the questions once, and later packets start from those answers. The questions follow Texas Property Code 82.157 for condominiums, so have an attorney check the first one.
 - **Download my data** (My unit) and **Download everything** (Manage > Community): one click, as spreadsheets, JSON and original files. An export holds only what that person can already see, and never how a unit voted.
 
