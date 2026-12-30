@@ -16,6 +16,7 @@
     "restore": "node scripts/db.js restore",
     "google": "node scripts/db.js google",
     "email": "node --env-file-if-exists=.env scripts/email.js",
+    "stripe": "node scripts/stripe.js",
     "test:pg": "node scripts/db.js test"
   },
   "keywords": [],
