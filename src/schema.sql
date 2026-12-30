@@ -155,3 +155,7 @@ CREATE TABLE IF NOT EXISTS jobs (id text PRIMARY KEY, org_id text NOT NULL, tick
 CREATE INDEX IF NOT EXISTS jobs_ticket ON jobs (ticket_id);
 CREATE INDEX IF NOT EXISTS jobs_org ON jobs (org_id);
 CREATE TABLE IF NOT EXISTS job_approvals (job_id text NOT NULL, email text NOT NULL, created_at timestamptz NOT NULL, PRIMARY KEY (job_id, email));
+-- Announcements by email. Everyone who has signed in and belongs to the community is on the list, unless they turned it off here.
+CREATE TABLE IF NOT EXISTS news_off (email text PRIMARY KEY);
+ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS announcement_id integer; -- set for an announcement, and then ticket_id is ''
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS emailed_to integer; -- how many people it was emailed to

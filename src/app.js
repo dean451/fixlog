@@ -71,7 +71,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     const held = await rows('SELECT p.expires_at FROM proxies p JOIN lots l ON l.id=p.lot_id WHERE l.org_id=$1 AND p.proxy_email=$2 AND p.revoked=false', [orgId, u.email]);
     return held.some(p => new Date(p.expires_at) > Date.now()) ? 'proxy' : null;
   }
-  const alert = registerMail(app, { pool, me: (req) => me(req), roleIn, mail });
+  const { alert, announce, mailingList } = registerMail(app, { pool, me: (req) => me(req), roleIn, mail });
   // Board members have two jobs, and pick which one they are doing. In resident view the server treats them as an ordinary
   // owner, so they see exactly what their neighbors would. The cookie can only take access away, never add it.
   const asResident = (req, role) => role === 'board' && req.cookies.view === 'resident' ? 'owner' : role;
@@ -442,7 +442,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   };
 
   const { audit } = await registerGov(app, { pool, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies });
-  await registerCommunity(app, { pool, me, access, audit, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
+  await registerCommunity(app, { pool, me, access, audit, announce, mailingList, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });
   await registerPay(app, { pool, me, access, audit, pay, demo });
