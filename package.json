@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node --test",
     "start": "node --env-file-if-exists=.env src/server.js",
-    "demo": "node src/server.js --demo",
+    "demo": "node --env-file-if-exists=.env src/server.js --demo",
     "update": "node scripts/update.js",
     "db": "node scripts/db.js up",
     "backup": "node scripts/db.js backup",
@@ -29,7 +29,8 @@
     "fastify": "^5.12.10",
     "google-auth-library": "^11.4.1",
     "nodemailer": "^11.4.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "pg-mem": "^3.0.14"
