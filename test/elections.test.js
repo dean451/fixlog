@@ -128,7 +128,7 @@ test('ranked instructions on a proxy bind the holder, skip anyone who dropped ou
   await a('POST', `/meetings/${next}/open`);
   const item = (await a('GET', `/meetings/${next}`)).items.find(i => i.kind === 'election');
   assert.deepEqual([item.method, item.seats, item.candidates.length, item.root_id], ['ranked', 1, 3, el.root_id]);
-  for (const l of ['lot101', 'lot102', 'lot103']) assert.equal((await a('POST', `/meetings/${next}/checkin`, { lot_id: l })).code, 200);
+  for (const l of ['lot101', 'lot102', 'lot103']) assert.equal((await a('POST', `/meetings/${next}/desk/checkin`, { lot_id: l, as: l === 'lot101' ? 'owner' : 'proxy', name: 'X' })).code, 200);
   const vote = (l, s) => a('POST', `/items/${item.id}/vote`, { lot_id: l, choice: picks(s) });
   await refused(vote('lot102', 'AC'), 409, /instructed/);
   await refused(vote('lot102', 'C'), 409, /instructed/);

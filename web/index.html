@@ -12,7 +12,8 @@ input[type=file]{border-style:dashed;padding:14px 12px}input[type=checkbox],inpu
 button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 17px;border:1px solid #cbd3dd;border-radius:10px;background:#fff;color:var(--ink);font-weight:600;font-size:.95rem;text-decoration:none;cursor:pointer;box-shadow:var(--lift)}
 button:hover,.btn:hover{background:var(--ground);color:var(--ink)}
 .main{background:var(--act);border-color:var(--act);color:#fff}.main:hover{background:var(--acth);color:#fff}
-.quiet,.quiet:hover{border-color:transparent;background:none;box-shadow:none;padding-inline:8px;color:var(--act);text-decoration:underline;text-underline-offset:3px;font-weight:400}
+.quiet,main a:not([class]):not(.subs a,.units>a,.todo a,.month a),.stale a{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:36px;padding:5px 13px;border:1px solid #cbd3dd;border-radius:10px;background:#fff;color:var(--ink);font-weight:600;font-size:.9rem;line-height:1.3;text-decoration:none;box-shadow:var(--lift);vertical-align:middle;overflow-wrap:anywhere}
+.quiet:hover,main a:not([class]):not(.subs a,.units>a,.todo a,.month a):hover,.stale a:hover{background:var(--ground);color:var(--ink);text-decoration:none}
 button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid #58a9b0;outline-offset:2px}
 header{background:#fff;border-bottom:1px solid var(--line)}
@@ -99,7 +100,9 @@ dialog{border:0;border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32p
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{font-size:.85rem;font-weight:600;color:var(--soft)}
 .opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
-@media print{.stale,header,.side,.subs,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0;box-shadow:none}}
+.tickrow{display:flex;align-items:center;border-top:1px solid var(--line)}.tickrow:first-child{border-top:0}.tickrow label{display:grid;place-items:center;width:44px;height:54px;margin-left:-12px;flex:none;cursor:pointer}.tickrow label:empty{cursor:default}.tickrow input{width:22px;height:22px}.units .tickrow a{flex:1;min-width:0;border:0}
+.sheet{display:none}.paperbar{max-width:720px}
+@media print{.sheet{display:block}.stale,header,.side,.subs,.noprint,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{border:0;padding:0;box-shadow:none}}
 /* The side menu: a strip of icons that opens over the page on hover or keyboard focus, or stays open once pinned. The icons never move, so a click lands where it was aimed. */
 @media(min-width:641px){
  header{position:sticky;top:0;z-index:4}.bar,.as-board .bar{max-width:none;height:59px;padding:0 20px 0 23px}.desk{top:60px}html{scroll-padding-top:76px}
@@ -209,15 +212,18 @@ const track=t=>{const n=STEPS.findIndex(x=>x[0]===t.status);
 const ticketCard=(t,who)=>`<a class="card" href="#/request/${t.id}"><div class="row between"><h2>${esc(t.title)}</h2><span class="row">${urgentTag(t)}${t.unread?'<span class="tag new">New reply</span>':''}${late(t)?'<span class="tag bad">Overdue</span>':''}</span></div>
   <p class="soft">${place(t)}${who?`${place(t)?', ':''}from ${esc(t.requester_name||t.requester_contact)}`:''}${t.status!=='done'&&t.fix_by?`, ${unfinished(t)?'was due':'due'} ${dated(t.fix_by)}`:''}</p>${track(t)}</a>`;
 const pc=(n,total)=>`${+(total?n/total*100:0).toFixed(2)}%`;
-function quorumView(q){
-  const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}%`;
+function quorumView(q,started=true){
+  const goal=`${q.more_than?'more than':'at least'} ${q.required_pct}% of ownership`;
   // One square per unit only tells the truth when every unit counts the same. Otherwise show a bar of ownership.
-  const need=q.more_than?Math.floor(q.units_total*q.required_pct/100+1e-9)+1:Math.ceil(q.units_total*q.required_pct/100-1e-9),squares=q.equal_shares&&q.units_total<=120;
+  const need=q.more_than?Math.floor(q.units_total*q.required_pct/100+1e-9)+1:Math.ceil(q.units_total*q.required_pct/100-1e-9),same=q.equal_shares&&q.units_total>0,squares=same&&q.units_total<=120;
+  const rule=`Quorum is ${goal}${same?`, which is ${many(need,'unit')}`:''}.`;
+  if(!started)return `<p>${rule}</p>`;
   const art=squares
    ?`<div class="lots" aria-hidden="true">${Array.from({length:q.units_total},(_,i)=>`<i class="${i<q.units_present?'in':i>=need?'extra':''}"></i>`).join('')}</div>`
-   :`<div class="meter" aria-hidden="true"><i style="width:${q.present/q.total*100}%"></i><b style="left:${q.required_pct}%"></b></div>`;
-  return `<div class="row between"><p><span class="big">${pc(q.present,q.total)}</span> of ownership here</p><span class="tag ${q.met?'ok':''}">${q.met?'Quorum met':squares?`${need-q.units_present} more units needed`:'No quorum yet'}</span></div>${art}
-   <p class="soft">${q.units_present} of ${q.units_total} units. Quorum is ${goal} of ownership.</p>`}
+   :`<div class="meter" aria-hidden="true"><i style="width:${q.total?q.present/q.total*100:0}%"></i><b style="left:${q.required_pct}%"></b></div>`;
+  const how=[q.units_proxy&&`${q.units_proxy} by proxy`,q.units_remote&&`${q.units_remote} by phone or video`].filter(Boolean).join(', ');
+  return `<div class="row between"><p><span class="big">${q.units_present} of ${q.units_total}</span> ${q.units_total===1?'unit':'units'} signed in${how?`, ${how}`:''}</p><span class="tag ${q.met?'ok':''}">${q.met?'Quorum met':same?`${many(need-q.units_present,'more unit')} needed`:'No quorum yet'}</span></div>${art}
+   <p class="soft">${same?'':`Those units hold ${pc(q.present,q.total)} of ownership. `}${rule}</p>`}
 const mState={scheduled:'Not started',open:'Open now',closed:'Closed',adjourned:'Adjourned'};
 const meetingCard=m=>`<a class="card" href="#/meeting/${m.id}"><div class="row between"><h2>${esc(m.title)}</h2><span class="tag ${m.status==='open'?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>${m.starts_at?`<p class="soft">${when(m.starts_at)}</p>`:''}</a>`;
 const RULES={present:'More than half of the ownership at the meeting',majority_all:'More than half of all ownership',two_thirds_all:'At least two thirds of all ownership'};
@@ -317,7 +323,7 @@ const newMeeting=()=>board()?'<a class="btn main" href="#/new-meeting">New meeti
 const many=(n,one,more=one+'s')=>`${n} ${n===1?one:more}`;
 const live=v=>['open','scheduled'].includes(v.meeting.status);
 
-// Units this person could check in right now, and the votes they could cast right now.
+// Units of this person that nobody has signed in yet, and the votes they could cast right now. The board does the signing in.
 // Acting for one's own units belongs to resident view. mine(v) looks past that, to say there is something waiting there.
 const mine=v=>({...v,is_board:false});
 const toCheckIn=v=>v.meeting.status==='open'&&!v.is_board?v.lots.filter(l=>!l.checked_in&&!l.blocked):[];
@@ -325,7 +331,8 @@ const mayVote=l=>l.checked_in&&!l.blocked&&!(l.proxy&&(l.proxy.scope==='quorum'|
 const standing=i=>i.candidates.filter(c=>c.status==='standing');
 const votesFor=(v,i)=>v.meeting.status==='open'&&!v.is_board&&!(i.kind==='election'&&(i.result||!standing(i).length))&&v.quorum.met&&v.online_voting!=='off'?v.lots.filter(l=>mayVote(l)&&!i.voted_lots.includes(l.id)):[];
 const votesLeft=v=>v.items.reduce((n,i)=>n+votesFor(v,i).length,0);
-const checkInBtn=(v,l)=>`<button class="main" data-do="checkin" data-meeting="${v.meeting.id}" data-lot="${esc(l.id)}">Check in</button>`;
+const REMOTE='<label class="check"><input type="checkbox" name="remote"> Joining by phone or video</label>';
+const HOW_IN="Sign in at the front table. On the phone or video? Tell the board, and they'll sign you in from the call.";
 const trialTag=v=>v.online_voting==='trial'&&(live(v)||v.items.some(i=>i.online_votes))?'<span class="tag">Online votes are a trial, not binding</span>':'';
 /* elections: a ballot is a set of buttons pressed in order */
 const isEl=i=>i.kind==='election';
@@ -389,11 +396,11 @@ function itemCard(v,i){
 // Why there is nothing to press, when there isn't.
 function voteNote(v){if(v.is_board)return '';
   if(v.meeting.status!=='open'||!v.items.length)return '';
-  if(v.online_voting==='off')return 'Online voting is turned off. Hand your ballot to the front desk.';
+  if(v.online_voting==='off')return 'Online voting is turned off. Hand your ballot to the front table.';
   if(!v.quorum.met)return 'Voting opens once quorum is met.';
   if(!v.lots.length)return 'No units are linked to your account, so you have no vote here.';
   if(votesLeft(v))return '';
-  if(toCheckIn(v).length)return 'Check in to vote.';
+  if(toCheckIn(v).length)return 'You can vote as soon as the board has signed you in.';
   return v.lots.some(mayVote)?'You have voted on everything.':'You have no votes to cast here.'}
 function givenRow(v,l){
   const m=v.meeting,sign=`#/sign/${m.id}~${encodeURIComponent(l.id)}`,can=live(v)&&!v.proxy_closed;
@@ -402,7 +409,7 @@ const onFile=v=>`<div class="card"><h2>${v.proxies.length?`${many(v.proxies.leng
 const signLink=(v,l,t)=>`<a class="btn" href="#/sign/${v.meeting.id}~${encodeURIComponent(l.id)}">${t}</a>`;
 const auditText=e=>{const u=e.unit??'A unit';return {
   meeting_created:'Created the meeting',open:'Opened the meeting',close:'Closed the meeting',adjourn:'Adjourned the meeting',rules_changed:'Changed the voting rules',unit_shares:'Changed ownership shares',units_added:`Added ${e.title}`,unit_renamed:`Unit renamed: ${e.title}`,
-  checkin:`${u} checked in${e.via==='proxy'?' by proxy':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: check-in undone`,
+  checkin:`${u} signed in${e.via==='proxy'?' by proxy':''}${e.remote?' by phone or video':''}${e.via==='simulated'?' by the test tool':''}${e.attendee?`: ${e.attendee}`:''}`,checkin_undone:`${u}: sign-in undone`,
   proxy_granted:`${u} signed a proxy to ${e.to}`,proxy_entered:`${u}: paper proxy to ${e.to} entered`,proxy_cancelled:`${u}: proxy cancelled`,vote:`${u} voted`,candidate_added:`${e.title} is standing`,candidate_proposed:`${e.title} was nominated`,candidate_removed:`${e.title} came off the ballot`,candidate_statement:`${e.title}: statement changed`,nominations_opened:`Reopened nominations: ${e.title}`,nominations_closed:`Closed nominations: ${e.title}`,election_counted:`Counted the votes: ${e.title}`,ballot_entered:`${u}: paper ballot entered`,ballot_removed:`${u}: paper ballot removed`,
   sqft_changed:`Square footage changed for ${e.title}`,dues_set:`Dues set ${e.title}`,dues_settings:'Changed when dues are due',ledger_added:`${u}: ${e.title}`,bank_connected:'Connected a bank account',bank_removed:'Removed their bank account',autopay_on:`${u}: autopay turned on`,autopay_off:`${u}: autopay stopped, ${e.title}`,payment_started:`${u}: bank payment of ${e.title} started`,payment_paid:`${u}: bank payment of ${e.title} finished`,payment_failed:`${u}: bank payment of ${e.title} failed`,payment_returned:`${u}: the bank returned ${e.title}`,ledger_undone:`${u}: undid a ${e.title}`,unit_standing:`${u} marked ${e.good_standing?'current':'behind'} on assessments`,unit_owners:`${u}: owners changed`,cost_added:`Payment listed: ${e.title}`,cost_changed:`Payment changed: ${e.title}`,cost_removed:`Payment removed: ${e.title}`,resale_requested:`${u}: resale packet requested`,resale_issued:`${u}: resale packet issued`,resale_cancelled:`${u}: resale packet request cancelled`,data_exported:e.via==='board'?'Downloaded all community records':'Downloaded their own records',
   community_created:'Set up this community',community_changed:'Changed the community details',board_changed:'Changed who is on the board',phone_added:`Phone service added: ${e.title}`,phone_removed:`Phone service removed: ${e.title}`,announcement_posted:`Announced: ${e.title}`,announcement_removed:`Announcement removed: ${e.title}`,
@@ -436,14 +443,29 @@ setInterval(async()=>{const [p,id]=route();if(!me||p!=='request'||document.hidde
     if(box.dataset.seen!==n){box.innerHTML=html;box.dataset.seen=n;el('track').innerHTML=v.ticket.kind==='violation'?violationTag(v.ticket):track(v.ticket);markRead(id,v)}}catch{}},10000);
 
 let deskFind='';
-const deskList=v=>v.units.map(x=>`<a href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}" data-find="${esc([x.address,...x.owners,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}"><span><b>${esc(unitName(x.address))}</b> <span class="soft">${esc(x.seat?.attendee||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
-  <span class="tag ${x.blocked?'bad':x.seat?'ok':''}">${x.blocked?'Behind':x.seat?(v.items.length&&x.voted.length>=v.items.length?'Voted':x.voted.length?'Part voted':'Here'):'Not here'}</span></a>`).join('');
+const seatHow=s=>[s.method==='proxy'?'By proxy':s.method==='simulated'?'Test tool':'Owner',s.remote&&'phone or video'].filter(Boolean).join(', ');
+// The same sheet on paper: for the minutes afterwards, or blank for signing by hand if the wifi is down.
+const deskSheet=v=>`<table><thead><tr><th>Unit</th><th>Owner</th><th>Who signed in</th><th>How</th><th>Signature</th></tr></thead><tbody>${v.units.map(x=>`<tr><td>${esc(unitName(x.address))}</td><td>${x.names.map(esc).join(', ')}</td><td>${esc(x.seat?.attendee)}</td><td>${x.seat?seatHow(x.seat):''}</td><td style="width:30%"></td></tr>`).join('')}</tbody></table>`;
+// Units ticked for signing in together. A unit with a proxy on file is opened on its own, because someone has to say
+// whether the owner or the proxy is here.
+let ticked=new Set();
+const canTick=(v,x)=>v.meeting.status==='open'&&!x.seat&&!x.blocked&&!x.proxy;
+const deskList=v=>{for(const id of ticked)if(!v.units.some(x=>x.id===id&&canTick(v,x)))ticked.delete(id);
+  return v.units.map(x=>`<div class="tickrow" data-find="${esc([x.address,...x.owners,...x.names,x.proxy?.holder,x.seat?.attendee].filter(Boolean).join(' ').toLowerCase())}">${v.meeting.status!=='open'?'':canTick(v,x)?`<label><input type="checkbox" data-change="tick" value="${esc(x.id)}" data-name="${esc(x.names.length===1?x.names[0]:'Owner')}" aria-label="Tick ${esc(unitName(x.address))}" ${ticked.has(x.id)?'checked':''}></label>`:'<label></label>'}<a class="open" href="#/deskunit/${v.meeting.id}~${encodeURIComponent(x.id)}"><span><b>${esc(unitName(x.address))}</b> <span class="soft">${esc(x.seat?.attendee||x.names.join(', ')||x.owners[0]||'')}${x.proxy?` · proxy: ${esc(x.proxy.holder)}`:''}</span></span>
+  <span class="tag ${x.blocked?'bad':x.seat?'ok':''}">${x.blocked?'Behind':x.seat?(v.items.length&&x.voted.length>=v.items.length?'Voted':x.voted.length?'Part voted':x.seat.method==='proxy'?'By proxy':x.seat.remote?'On the call':'Signed in'):'Not here'}</span></a></div>`).join('')};
+function showTicked(){const n=ticked.size;if(!el('bulk'))return;el('bulkgo').disabled=!n;el('bulkgo').textContent=n?`Sign in ${many(n,'unit')}`:'Sign in ticked units';el('bulknone').hidden=!n}
 // Every word typed has to match, so "unit 12" and "smith" both work.
 function filterDesk(){const box=el('desklist');if(!box)return;const words=deskFind.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
-  for(const a of box.children){a.hidden=!words.every(w=>a.dataset.find.includes(w));if(!a.hidden)n++}el('nofind').hidden=n>0}
+  for(const a of box.children){a.hidden=!words.every(w=>a.dataset.find.includes(w));if(!a.hidden)n++}el('nofind').hidden=n>0;showTicked()}
 // Keeps the list and quorum current while someone else checks people in, without disturbing the search box.
+// Someone at a meeting sees it change when the board signs them in, or when quorum opens the voting. Once they can vote
+// only their own units matter, so a half-filled ballot is never cleared by somebody else arriving.
+let meetingSeen=null;
+const meetingSig=v=>JSON.stringify([v.meeting.id,v.meeting.status,v.quorum.met,v.quorum.met&&!v.is_board?0:v.quorum.units_present,v.lots.map(l=>[l.id,l.checked_in,l.owner_here])]);
+setInterval(async()=>{const [p,id]=route();if(!me||p!=='meeting'||document.hidden||document.querySelector('dialog[open]')||document.querySelector('main :is(input,textarea,select):focus'))return;
+  try{const v=await api('GET','/meetings/'+id),[q,now]=route();if(q==='meeting'&&now===id&&meetingSeen&&meetingSig(v)!==meetingSeen)await render()}catch{}},5000);
 setInterval(async()=>{const [p,id]=route();if(!me||p!=='desk'||document.hidden)return;
-  try{const v=await api('GET',`/meetings/${id}/desk`),box=el('desklist');if(!box||box.dataset.id!==id||box.contains(document.activeElement))return;box.innerHTML=deskList(v);el('deskq').innerHTML=quorumView(v.quorum);filterDesk()}catch{}},5000);
+  try{const v=await api('GET',`/meetings/${id}/desk`),box=el('desklist');if(!box||box.dataset.id!==id||box.contains(document.activeElement))return;box.innerHTML=deskList(v);el('sheet').innerHTML=deskSheet(v);el('deskq').innerHTML=quorumView(v.quorum);filterDesk()}catch{}},5000);
 
 const FOLDERS=['Governing documents','Rules','Meeting minutes','Budgets and financials','Insurance','Forms'];
 function addPerson(p={}){el('people').insertAdjacentHTML('beforeend',`<div class="card person"><div class="two"><label class="f">Name<input data-k="name" maxlength="100" required value="${esc(p.name)}"></label><label class="f">Role<input data-k="role" maxlength="200" value="${esc(p.role)}"></label><label class="f">Phone<input data-k="phone" type="tel" maxlength="200" value="${esc(p.phone)}"></label><label class="f">Email<input data-k="email" type="email" maxlength="200" value="${esc(p.email)}"></label></div><div><button type="button" class="quiet" data-do="removePerson">Remove</button></div></div>`)}
@@ -514,11 +536,11 @@ const pages={
   const active=tickets.filter(t=>t.status!=='done').sort((a,b)=>first(a,b)||b.unread-a.unread),waiting=active.filter(t=>t.status==='submitted'),overdue=waiting.filter(noReply).length,stuck=active.filter(unfinished).length;
   const open=meetings.filter(v=>v.meeting.status==='open'),days=agendaDays(meetings.map(v=>v.meeting),events);
   setNews(announcements.filter(a=>a.is_new).length);
-  const forMe=open.reduce((n,v)=>n+toCheckIn(mine(v)).length+votesLeft(mine(v)),0)+violations.filter(x=>x.mine&&x.status!=='done').length;
+  const forMe=open.reduce((n,v)=>n+votesLeft(mine(v)),0)+violations.filter(x=>x.mine&&x.status!=='done').length;
   const todo=[
    ...active.filter(t=>board()&&urgent(t)).map(t=>[`#/request/${t.id}`,`Urgent: ${t.title}`,t.lot_address?unitName(t.lot_address):'']),
    board()&&forMe&&[null,`${many(forMe,'thing')} for you as a resident`,'Switch view'],
-   ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`Check in to ${v.meeting.title}`,'Open now'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
+   ...open.flatMap(v=>[toCheckIn(v).length&&[`#/meeting/${v.meeting.id}`,`${v.meeting.title} is open`,'Sign in at the front table'],votesLeft(v)&&['#/voting',`${many(votesLeft(v),'vote')} to cast`,v.meeting.title]]),
    board()&&waiting.length&&['#/requests',`${many(waiting.length,'request')} waiting for a reply`,overdue?`${overdue} overdue`:''],
    board()&&stuck&&['#/requests',`${many(stuck,'request')} not finished on time`,'Finish it, or move the date and say why'],
    ...resales.filter(r=>board()?r.status==='requested':r.status==='ready'&&Date.now()-new Date(r.issued_at)<14*864e5).map(r=>[`#/resale/${r.id}`,`Resale packet for ${unitName(r.address)}${board()?'':' is ready'}`,board()?`Due ${day(r.due_at)}`:'']),
@@ -633,7 +655,7 @@ const pages={
    ${free.length?`<form class="card" data-submit="askResale"><h2>${board()?'Start a packet for an owner':'Get a resale packet'}</h2><label class="f">Unit<select name="lot" required>${units.length>1?'<option value="">Choose</option>':''}${options(free.map(l=>[l.id,unitName(l.address)]))}</select></label><label class="f">Closing date, or anything the board should know (optional)<textarea name="note" rows="3" maxlength="1000"></textarea></label><div><button class="main">${board()?'Start packet':'Ask for the packet'}</button></div></form>`:list.length||units.length?'':'<p>No unit is linked to you yet.</p>'}`},
  async resale(id){
   const {resale:r,certificate:c,form:f,hash,intact}=await api('GET','/resales/'+id),back='<a href="#/resales">Back to selling a unit</a>';
-  if(c)return `<div class="row between noprint">${back}<div class="row"><button data-do="print">Print</button><a class="btn main" href="/resales/${id}/packet.zip" download>Download packet</a></div></div>
+  if(c)return `<div class="row between noprint paperbar">${back}<div class="row"><button data-do="print">Print</button><a class="btn main" href="/resales/${id}/packet.zip" download>Download packet</a></div></div>
    ${intact?'':'<p class="tag bad">This record has been altered since it was issued.</p>'}<p class="soft noprint">The download includes this certificate and the documents listed in it. Buyers usually need a recent one, so if the sale takes months, ask for another. That is free too.</p>
    <article class="card paper"><h1>Resale certificate</h1><p>${esc(c.association)}<br><b>${esc(c.unit)}</b><br>Issued ${new Date(c.issued_at).toLocaleDateString([],{dateStyle:'long'})}</p>${c.answers.map(a=>`<div><h2>${esc(a.label)}</h2><p class="pre">${esc(a.answer)}</p></div>`).join('')}
     <div><h2>Fees due because of the sale</h2><p>${c.fees.map(x=>`${esc(x.payee)}, ${esc(x.purpose)}: ${dollars(x.amount_cents)}`).join('<br>')||'None'}</p></div>
@@ -748,58 +770,60 @@ const pages={
   const all=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(v=>v.items.length),at=s=>all.filter(v=>v.meeting.status===s);
   const head=v=>`<div class="row between"><p><a href="#/meeting/${v.meeting.id}">${esc(v.meeting.title)}</a>${v.meeting.starts_at?`<span class="soft">, ${when(v.meeting.starts_at)}</span>`:''}</p>${trialTag(v)}</div>`;
   const group=(title,list,f)=>list.length?`<h2>${title}</h2>${list.map(v=>head(v)+f(v)).join('')}`:'';
-  return section('meetings','voting',newMeeting())+(group('Open now',at('open'),v=>`${toCheckIn(v).map(l=>`<div class="row between"><span>${esc(unitName(l.address))} is not checked in</span>${checkInBtn(v,l)}</div>`).join('')}${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`)
+  return section('meetings','voting',newMeeting())+(group('Open now',at('open'),v=>`${toCheckIn(v).length?`<p>${toCheckIn(v).map(l=>esc(unitName(l.address))).join(', ')} not signed in yet. ${HOW_IN}</p>`:''}${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`)
    +group('Coming up',at('scheduled'),v=>v.items.map(i=>itemCard(v,i)).join(''))
    +group('Decided',at('closed').reverse(),v=>v.items.map(i=>itemCard(v,i)).join(''))||'<p>Nothing to vote on yet. Items appear here once a meeting has an agenda.</p>')},
  async proxies(){
   const list=(await api('GET',`/orgs/${ORG}/voting`)).meetings.filter(live);
   const row=(v,l)=>l.via==='proxy'?`<div class="row between"><span>${esc(unitName(l.address))} <span class="soft">You hold this proxy, ${scopeText(l.proxy)}</span></span><a href="#/proxy/${l.proxy.id}">View</a></div>`
    :`<div class="row between"><span>${esc(unitName(l.address))}</span>${l.given?'':v.proxy_closed?'<span class="soft">No proxy signed</span>':signLink(v,l,'Sign a proxy')}</div>${l.given?givenRow(v,l):''}`;
-  return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, plus paper ones entered at the front desk.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
+  return `${section('meetings','proxies',newMeeting())}<p>${board()?'Proxies owners have signed, plus paper ones entered on the sign-in sheet.':"Can't make a meeting? A proxy lets someone you trust attend or vote for your unit."}</p>
    ${list.map(v=>`<div class="card"><div><h2>${esc(v.meeting.title)}</h2>${v.meeting.starts_at?`<p class="soft">${when(v.meeting.starts_at)}</p>`:''}</div>${v.is_board?'':v.lots.map(l=>row(v,l)).join('')||'<p class="soft">No units are linked to your account.</p>'}${v.proxy_closed?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>${v.proxies?onFile(v):''}`).join('')||'<p>No meetings are planned.</p>'}`},
  async meeting(id){
-  const v=await api('GET','/meetings/'+id),m=v.meeting,q=v.quorum,open=m.status==='open',live=open||m.status==='scheduled',canProxy=live&&!v.proxy_closed;
+  const v=await api('GET','/meetings/'+id),m=v.meeting,q=v.quorum,open=m.status==='open',live=open||m.status==='scheduled',canProxy=live&&!v.proxy_closed;meetingSeen=meetingSig(v);
   const tools=[m.status==='scheduled'&&'<button class="main" data-do="act" data-act="open">Open meeting</button>',
    open&&!q.met&&q.has_next_step&&'<button data-do="act" data-act="adjourn">Adjourn, no quorum</button>',open&&'<button data-do="act" data-act="close">Close meeting</button>'].filter(Boolean);
-  const unit=l=>{const who=l.via==='proxy'?` <span class="soft">by proxy, ${scopeText(l.proxy)}</span>`:'',btn=open&&!l.blocked&&!l.checked_in;
-   return `<div class="row between"><span>${esc(unitName(l.address))}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?'<span class="tag ok">Checked in</span>':''}
-     ${btn?checkInBtn(v,l):''}${l.via==='proxy'?`<a href="#/proxy/${l.proxy.id}">View proxy</a>`:''}
+  const unit=l=>{const who=l.via==='proxy'?` <span class="soft">by proxy, ${scopeText(l.proxy)}</span>`:'',out=open&&!l.blocked&&!l.checked_in;
+   return `<div class="row between"><span>${esc(unitName(l.address))}${who}</span><span class="row">${l.blocked?'<span class="tag bad">Behind on assessments</span>':l.checked_in?`<span class="tag ok">Signed in${l.remote?' by phone or video':''}</span>`:out?'<span class="tag">Not signed in</span>':''}
+     ${l.via==='proxy'?`<a href="#/proxy/${l.proxy.id}">View proxy</a>`:''}
      ${l.via==='owner'&&!l.given&&canProxy?signLink(v,l,"Can't make it? Sign a proxy"):''}</span></div>
     ${l.given?givenRow(v,l):''}`};
   return `<div><a href="#/meetings">Back to meetings</a></div><div class="row between"><h1>${esc(m.title)}</h1><span class="tag ${open?'ok':''}">${mState[m.status]??esc(m.status)}</span></div>
    ${m.starts_at?`<p>${when(m.starts_at)}</p>`:''}
-   <div class="card">${quorumView(q)}${open&&!q.met&&q.has_next_step?'<p class="soft">Without quorum, the meeting can be adjourned to one with a lower requirement.</p>':''}</div>
-   ${v.is_board&&tools.length?`<div class="card"><h2>Run the meeting</h2><div class="row">${tools.join('')}<a class="btn" href="#/desk/${m.id}">Front desk</a></div></div>`:''}
-   ${v.can_simulate&&open?`<form class="card" data-submit="simulate"><h2>Test tool: simulate attendance</h2><div class="row"><label>Random units to check in <input name="count" type="number" min="1" value="${Math.ceil(q.units_total/5)}" required style="width:6em"></label><button>Check them in</button></div></form>`:''}
-   ${v.is_board?(v.lots.length&&live?`<div class="card"><div class="row between"><p>To check in, vote or sign a proxy for your own unit, use resident view.</p>${toResident('Go to resident view')}</div></div>`:''):`<div class="card"><h2>Your units</h2>${v.lots.map(unit).join('')||'<p class="soft">No units are linked to your account.</p>'}${live&&v.proxy_closed&&v.lots.length?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>`}
+   <div class="card">${quorumView(q,m.status!=='scheduled')}${v.is_board&&open&&!q.met&&q.has_next_step?'<p class="soft">Without quorum, the meeting can be adjourned to one with a lower requirement.</p>':''}</div>
+   ${v.is_board?`<div class="card"><h2>${live?'Run the meeting':'Records'}</h2><div class="row"><a class="btn ${open?'main':''}" href="#/desk/${m.id}">Sign-in sheet</a>${tools.join('')}</div></div>`:''}
+   ${v.can_simulate&&open?`<form class="card" data-submit="simulate"><h2>Test tool: simulate attendance</h2><div class="row"><label>Random units to sign in <input name="count" type="number" min="1" value="${Math.ceil(q.units_total/5)}" required style="width:6em"></label><button>Sign them in</button></div></form>`:''}
+   ${v.is_board?(v.lots.length&&live?`<div class="card"><div class="row between"><p>To vote or sign a proxy for your own unit, use resident view.</p>${toResident('Go to resident view')}</div></div>`:''):`<div class="card"><h2>Your units</h2>${v.lots.map(unit).join('')||'<p class="soft">No units are linked to your account.</p>'}${toCheckIn(v).length?`<p>${HOW_IN}</p>`:''}${live&&v.proxy_closed&&v.lots.length?`<p class="soft">New proxies are closed: ${esc(v.proxy_closed)}.</p>`:''}</div>`}
    ${v.proxies&&live?onFile(v):''}
    ${v.items.length?`<div class="row between"><h2>Agenda</h2>${trialTag(v)}</div>`:''}
    ${voteNote(v)?`<p class="soft">${voteNote(v)}</p>`:''}${v.items.map(i=>itemCard(v,i)).join('')}`},
  async desk(id){
   const v=await api('GET',`/meetings/${id}/desk`),m=v.meeting;
   setTimeout(()=>filterDesk());
-  return `<div><a href="#/meeting/${id}">Back to the meeting</a></div><h1>Front desk</h1>
-   ${m.status==='scheduled'?'<p>The meeting has not started. You can enter paper proxies now, and check people in once it is open.</p><div><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
-   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft">Online votes are set to trial. If ballots collected here are official, turn online voting off in Voting rules before the meeting opens, so the two are not mixed.</p>':''}
+  return `<div class="noprint"><a href="#/meeting/${id}">Back to the meeting</a></div><div class="row between"><h1>Sign-in sheet</h1><button class="noprint" data-do="print">Print</button></div><p class="sheet">${esc(m.title)}${m.starts_at?`, ${when(m.starts_at)}`:''}</p>
+   ${m.status==='scheduled'?'<p>The meeting has not started. You can enter paper proxies now, and sign people in once it is open. Print this page for a paper sheet.</p><div class="noprint"><button class="main" data-do="openFromDesk">Open meeting</button></div>':''}
+   ${v.online_voting==='trial'&&m.status!=='closed'?'<p class="soft noprint">Online votes are set to trial. If ballots collected here are official, turn online voting off in Voting rules before the meeting opens, so the two are not mixed.</p>':''}
    <div class="card" id="deskq">${quorumView(v.quorum)}</div>
-   <div class="desk"><label class="f">Find a unit or owner<input id="find" type="search" autocomplete="off" value="${esc(deskFind)}" data-input="find"></label></div>
-   <div class="units" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
+   <div class="desk noprint"><label class="f">Find a unit or owner<input id="find" type="search" autocomplete="off" value="${esc(deskFind)}" data-input="find"></label></div>
+   <div class="sheet" id="sheet">${deskSheet(v)}</div>${m.status==='open'?`<div class="card noprint" id="bulk"><p>Tick everyone who is here and sign them in together, or open a unit to enter a name, a proxy or a ballot.</p>${REMOTE.replace('Joining','These units are joining')}<div class="row"><button class="main" id="bulkgo" data-do="bulkIn" disabled>Sign in ticked units</button><button data-do="tickAll">Tick all shown</button><button id="bulknone" data-do="tickNone" hidden>Clear ticks</button></div></div>`:''}<div class="units noprint" id="desklist" data-id="${esc(id)}">${deskList(v)}</div><p class="soft" id="nofind" hidden>No unit matches that.</p>`},
  async deskunit(key){
   const [mid,lot]=key.split('~').map(decodeURIComponent),v=await api('GET',`/meetings/${mid}/desk`),x=v.units.find(y=>y.id===lot),m=v.meeting,p=x?.proxy,open=m.status==='open';
   if(!x)throw new Error('Unit not found.');
   const hid=`data-id="${esc(mid)}" data-key="${esc(lot)}"`,done=!['open','scheduled'].includes(m.status);
-  const also=p&&x.seat?.method==='proxy'?v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&y.proxy.holder.toLowerCase()===p.holder.toLowerCase()):[];
+  // Whoever just signed in may be carrying neighbors' proxies, whether they came as an owner or as a proxy.
+  const carrier=[x.seat?.attendee,x.seat?.method==='proxy'&&p?.holder].filter(Boolean).map(n=>n.trim().toLowerCase());
+  const also=v.units.filter(y=>y.id!==x.id&&!y.seat&&!y.blocked&&y.proxy&&carrier.includes(y.proxy.holder.trim().toLowerCase()));
   const quorumOnly=x.seat?.method==='proxy'&&p?.scope==='quorum',left=v.items.filter(i=>!x.voted.includes(i.id)&&!i.counted&&!(isEl(i)&&!i.candidates.length));
   const marks=(i,told)=>isEl(i)?`<fieldset><legend>${esc(i.title)}</legend>${told?`<label class="opt"><input type="checkbox" class="told" data-item="${i.id}" value="${esc(JSON.stringify(told))}"><span>${esc(choiceText(i,told))}</span></label><p class="soft">Set by the owner on the proxy.</p>`:`<p class="soft">${i.method==='ranked'?'Tap people in the order ranked on the paper.':`Tap up to ${i.seats}.`}</p>${ballotBox(i,i.id)}`}</fieldset>`:`<fieldset><legend>${esc(i.title)}</legend><div class="pick">${['yes','no','abstain'].filter(c=>!told||c===told).map(c=>`<label><input type="radio" name="v-${i.id}" value="${c}" data-item="${i.id}">${c[0].toUpperCase()+c.slice(1)}</label>`).join('')}</div>${told?'<p class="soft">Set by the owner on the proxy.</p>':''}</fieldset>`;
-  return `<div><a href="#/desk/${mid}">Back to the front desk</a></div><div class="row between"><h1>${esc(unitName(x.address))}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Checked in</span>':''}</div>
+  return `<div><a href="#/desk/${mid}">Back to the sign-in sheet</a></div><div class="row between"><h1>${esc(unitName(x.address))}</h1>${x.blocked?'<span class="tag bad">Behind on assessments</span>':x.seat?'<span class="tag ok">Signed in</span>':''}</div>
    <p>${x.owners.length?`Owner on file: ${x.owners.map(esc).join(', ')}`:'No owner on file. Check ownership against your records.'}</p>
    ${p?`<p>${esc(p.holder)} holds a ${p.source==='paper'?'paper ':''}proxy, ${scopeText(p)}. <a href="#/proxy/${p.id}">View</a></p>`:''}
    ${done?`<p>This meeting is ${esc(m.status)}.</p>`:''}
-   ${x.seat?`<div class="card"><div class="row between"><p>${x.seat.method==='simulated'?'Checked in by the test tool':`Here ${x.seat.method==='proxy'?'by proxy':'as owner'}${x.seat.attendee?`: ${esc(x.seat.attendee)}`:''}${x.seat.desk?'':', from their phone'}`}</p>${open&&!x.voted.length?`<button data-do="deskUndo" ${hid} data-what="checkin/undo" data-ask="Undo this check-in?">Undo check-in</button>`:''}</div>
-     ${open&&x.seat.method==='proxy'?`<form class="row" data-submit="deskIn" ${hid}><input type="hidden" name="as" value="owner"><label class="f">The owner is here after all? Their name<input name="name" required maxlength="200"></label><button>Switch to owner</button></form>`:''}
-     ${also.length&&open?`<p>${esc(p.holder)} also holds proxies for ${also.map(y=>esc(unitName(y.address))).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-name="${esc(x.seat.attendee||p.holder)}">Check in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
-    :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Check in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name=""><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
-      <label class="f">Name of the person here<input name="name" required maxlength="200" autocomplete="off"></label><p class="soft">Check who they are before you check them in.</p><div><button class="main">Check in</button></div></form>`:''}
+   ${x.seat?`<div class="card"><div class="row between"><p>${esc(x.seat.attendee||'')}${x.seat.attendee?': ':''}${seatHow(x.seat)}</p>${open&&!x.voted.length?`<button data-do="deskUndo" ${hid} data-what="checkin/undo" data-ask="Undo this sign-in?">Undo sign-in</button>`:''}</div>
+     ${open&&x.seat.method==='proxy'?`<form class="row" data-submit="deskIn" ${hid}><input type="hidden" name="as" value="owner"><label class="f">The owner is here after all? Their name<input name="name" required maxlength="200" value="${esc(x.names.length===1?x.names[0]:'')}"></label>${REMOTE}<button>Switch to owner</button></form>`:''}
+     ${also.length&&open?`<p>${esc(x.seat.attendee||p?.holder)} also holds ${also.length>1?'proxies':'a proxy'} for ${also.map(y=>esc(unitName(y.address))).join(', ')}.</p><div><button class="main" data-do="deskAlso" ${hid} data-lots="${esc(JSON.stringify(also.map(y=>y.id)))}" data-remote="${x.seat.remote?1:''}" data-name="${esc(x.seat.attendee||p?.holder)}">Sign in ${also.length>1?`all ${also.length}`:'that unit'} too</button></div>`:''}</div>`
+    :open&&!x.blocked?`<form class="card" data-submit="deskIn" ${hid}><h2>Sign in</h2>${p?`<fieldset><legend>Who is here?</legend><label class="opt"><input type="radio" name="as" value="owner" checked data-change="deskWho" data-name="${esc(x.names.length===1?x.names[0]:'')}"><span>An owner</span></label><label class="opt"><input type="radio" name="as" value="proxy" data-change="deskWho" data-name="${esc(p.holder)}"><span>${esc(p.holder)}, by proxy</span></label></fieldset>`:'<input type="hidden" name="as" value="owner">'}
+      <label class="f">Who is here?<input name="name" required maxlength="200" autocomplete="off" value="${esc(x.names.length===1?x.names[0]:'')}"></label>${x.names.length>1?`<div class="row">${x.names.map(n=>`<button type="button" data-do="fillName" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}${REMOTE}<div><button class="main">Sign in</button></div></form>`:''}
    ${open&&x.seat&&!x.blocked&&v.items.length?`<form class="card" data-submit="deskVote" ${hid}><h2>Paper ballot</h2>
       ${x.voted.length?`<p>${left.length?`Voted on ${x.voted.length} of ${v.items.length} items.`:'Nothing left to vote on.'}</p>`:''}
       ${quorumOnly?'<p>This proxy counts toward quorum only, so there is no vote to enter.</p>':!v.quorum.met?'<p>Voting opens once quorum is met.</p>':left.map(i=>marks(i,x.seat.method==='proxy'?toldOf(p,i):null)).join('')+(left.length?'<p class="soft">Leave an item unmarked if it is blank on the ballot.</p><div><button class="main">Save ballot</button></div>':'')}
@@ -833,7 +857,7 @@ const pages={
     <div><button class="main">Sign and file proxy</button></div><p class="soft">You can cancel or replace it from the meeting page. It expires after ${many(v.proxy_months,'month')}.</p></form>`},
  async proxy(id){
   const v=await api('GET','/proxies/'+id),p=v.proxy,d=x=>new Date(x).toLocaleString([],{dateStyle:'long',timeStyle:'short'});
-  return `<div class="row between noprint"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Print</button></div>
+  return `<div class="row between noprint paperbar"><a href="#/meeting/${v.meeting_id}">Back to the meeting</a><button class="main" data-do="print">Print</button></div>
    ${v.active?'':'<p class="tag bad">This proxy is no longer active. It was cancelled, replaced or has expired.</p>'}${v.intact?'':'<p class="tag bad">This record has been altered since it was signed.</p>'}
    <article class="card paper"><h1>Proxy</h1><p>${esc(p.association)}</p>
     <p>I, <b>${esc(p.owner)}</b>, an owner of <b>${esc(p.unit)}</b>, appoint <b>${esc(p.holder)}</b>${p.holder_email?` (${esc(p.holder_email)})`:''} as my proxy for the meeting <b>${esc(p.meeting)}</b>${p.meeting_starts?`, set for ${d(p.meeting_starts)}`:''}, and for any continuation if it is adjourned.</p>
@@ -941,7 +965,6 @@ const actions={
   if(a==='close'&&!await ask({title:'Close this meeting?',body:'Check-in and voting end now, and the results are saved. A closed meeting cannot be reopened.',ok:'Close meeting'}))return;
   if(a==='adjourn'){const at=await ask({title:'Adjourn for lack of quorum?',body:'This meeting ends, and a new one is created with the lower quorum. Proxies already signed carry over. Under many bylaws the owners present make this decision.',input:'The new meeting starts',type:'datetime-local',ok:'Adjourn'});if(!at)return;body={starts_at:iso(at)}}
   const r=await api('POST',`${here()}/${a}`,body);if(r.next_meeting_id)location.hash='#/meeting/'+r.next_meeting_id;else await render()},
- checkin:async b=>{await api('POST',`/meetings/${b.dataset.meeting}/checkin`,{lot_id:b.dataset.lot});await render()},
  cancelProxy:async b=>{if(!await ask({title:`Cancel the proxy for ${b.dataset.name}?`,body:'That person can no longer act for your unit. Votes they have already cast stay as they are.',ok:'Cancel proxy'}))return;
   await api('POST',`/meetings/${b.dataset.meeting}/proxy/cancel`,{lot_id:b.dataset.lot});await render();toast('Proxy cancelled.')},
  olderAudit:async b=>{const {entries,more}=await api('GET',`/orgs/${ORG}/audit?before=${b.dataset.before}`);el('auditlog').insertAdjacentHTML('beforeend',auditRows(entries));if(more)b.dataset.before=entries.at(-1).id;else b.remove()},
@@ -961,7 +984,16 @@ const actions={
  remove:async b=>{if(!await ask({title:`Remove "${b.dataset.name}"?`,body:'Nobody will see it any more. The audit log keeps a record that it was here.',ok:'Remove'}))return;await api('DELETE',`/orgs/${ORG}/${b.dataset.what}/${b.dataset.id}`);await render();toast('Removed.')},
  openFromDesk:async()=>{await api('POST',`/meetings/${route()[1]}/open`);await render()},
  deskUndo:async b=>{if(!await ask({title:b.dataset.ask,body:'This is recorded in the audit log.',ok:'Yes'}))return;await api('POST',`/meetings/${b.dataset.id}/desk/${b.dataset.what}`,{lot_id:b.dataset.key});await render();toast('Done.')},
- deskAlso:async b=>{const lots=JSON.parse(b.dataset.lots);for(const lot_id of lots)await api('POST',`/meetings/${b.dataset.id}/desk/checkin`,{lot_id,as:'proxy',name:b.dataset.name});await render();toast(`${lots.length} more checked in.`)},
+ tickAll:()=>{for(const x of document.querySelectorAll('#desklist .tickrow:not([hidden]) input')){x.checked=true;ticked.add(x.value)}showTicked()},
+ tickNone:()=>{ticked.clear();for(const x of document.querySelectorAll('#desklist input'))x.checked=false;showTicked()},
+ bulkIn:async b=>{const id=route()[1],remote=document.querySelector('#bulk [name=remote]').checked,list=[...document.querySelectorAll('#desklist input:checked')].map(x=>[x.value,x.dataset.name]);if(!list.length)return;
+  if(!await ask({title:`Sign in ${many(list.length,'unit')}?`,body:`Each one counts toward quorum as ${remote?'joining by phone or video':'in the room'}, and each is recorded with your name. You can undo them one at a time.`,ok:'Sign them in'}))return;
+  let done=0,problem='';b.disabled=true;
+  // One at a time, so a unit someone else just signed in doesn't stop the rest.
+  for(const [lot_id,name] of list)try{await api('POST',`/meetings/${id}/desk/checkin`,{lot_id,as:'owner',name,remote});done++;ticked.delete(lot_id)}catch(e){problem=e.message}
+  await render();toast(`${many(done,'unit')} signed in.${problem?` ${many(list.length-done,'unit')} not signed in: ${problem}.`:''}`,!!problem)},
+ fillName:b=>{const n=b.closest('form').querySelector('[name=name]');n.value=b.dataset.name},
+ deskAlso:async b=>{const lots=JSON.parse(b.dataset.lots);for(const lot_id of lots)await api('POST',`/meetings/${b.dataset.id}/desk/checkin`,{lot_id,as:'proxy',name:b.dataset.name,remote:!!b.dataset.remote});deskFind='';location.hash='#/desk/'+b.dataset.id;toast(`${many(lots.length,'more unit')} signed in.`)},
  acceptCandidate:async b=>{await api('POST',`/candidates/${b.dataset.id}/accept`);await render();toast('Added to the ballot.')},
  dropCandidate:async b=>{const {id,name}=b.dataset,mine='me' in b.dataset,asked='asked' in b.dataset;
   const v=await ask(mine?{title:'Withdraw from this election?',body:'Your name comes off the ballot.',ok:'Withdraw'}:asked?{title:`Turn down ${name}?`,body:'The nomination is dropped. Only the person who made it will notice.',ok:'Turn down'}:{title:`Take ${name} off the ballot?`,body:'Owners will see their name with this reason.',input:'Reason',ok:'Remove'});if(!v)return;
@@ -1025,7 +1057,7 @@ const submits={
   if(failed)toast(`${failed} of ${files.length} files did not arrive. You can send them again here.`,true);else toast('Sent.')},
  moveFinish:async f=>{await api('POST',`/tickets/${f.dataset.id}/fix-by`,{fix_by:f.date.value,reason:f.reason.value});await render();toast('Date moved.')},
  reopen:async f=>{await api('POST',`/tickets/${f.dataset.id}/reopen`,{reason:f.reason.value});await render();toast('Request reopened.')},
- simulate:async f=>{const r=await api('POST',`/dev${here()}/simulate`,{count:Number(f.count.value)});await render();toast(`${r.checked_in} units checked in.`)},
+ simulate:async f=>{const r=await api('POST',`/dev${here()}/simulate`,{count:Number(f.count.value)});await render();toast(`${r.checked_in} units signed in.`)},
  createMeeting:async f=>{const r=await api('POST',`/orgs/${ORG}/meetings`,{title:f.title.value,starts_at:iso(f.starts.value),quorum_steps:[...el('steps').querySelectorAll('input')].map(x=>Number(x.value)),
   items:[...document.querySelectorAll('.item')].map(x=>x.dataset.kind==='election'?{title:x.querySelector('.ititle').value.trim(),kind:'election',method:x.querySelector('.imethod').value,seats:Number(x.querySelector('.iseats').value),candidates:x.querySelector('.icands').value.split('\n').map(n=>n.trim()).filter(Boolean)}:{title:x.querySelector('.ititle').value.trim(),rule:x.querySelector('.irule').value}).filter(x=>x.title)});location.hash='#/meeting/'+r.id},
  signProxy:async f=>{const picked=name=>document.querySelector(`input[name=${name}]:checked`).value,scope=picked('scope');
@@ -1033,7 +1065,9 @@ const submits={
   const r=await api('POST',`/meetings/${f.dataset.id}/proxy`,{lot_id:f.dataset.key,proxy_name:f.pname.value,proxy_email:f.pemail.value,scope,instructions:told,signature:f.signature.value,agree:f.agree.checked});
   location.hash='#/proxy/'+r.id;toast('Proxy signed and filed.')},
  deskIn:async f=>{const as=document.querySelector('form[data-submit=deskIn] [name=as]:checked')?.value??f.as.value;
-  await api('POST',`/meetings/${f.dataset.id}/desk/checkin`,{lot_id:f.dataset.key,as,name:f.name.value});await render();toast('Checked in.')},
+  await api('POST',`/meetings/${f.dataset.id}/desk/checkin`,{lot_id:f.dataset.key,as,name:f.name.value,remote:f.remote.checked});await render();
+  // Straight back to the list for the next person in line, unless this one is carrying more proxies.
+  if(!document.querySelector('[data-do=deskAlso]')){deskFind='';location.hash='#/desk/'+f.dataset.id}toast('Signed in.')},
  deskVote:async f=>{const votes={...Object.fromEntries([...document.querySelectorAll('form[data-submit=deskVote] input:checked')].map(x=>[x.dataset.item,x.className==='told'?JSON.parse(x.value):x.value])),...boxesIn('form[data-submit=deskVote]')};
   if(!Object.keys(votes).length)throw new Error('Mark at least one item.');
   await api('POST',`/meetings/${f.dataset.id}/desk/vote`,{lot_id:f.dataset.key,votes});deskFind='';location.hash='#/desk/'+f.dataset.id;toast('Ballot saved.')},
@@ -1058,6 +1092,7 @@ const changes={
  share:c=>{const [n,...rest]=['share_name','share_phone','share_email'].map(k=>c.form.querySelector(`[name=${k}]`));if(c===n&&!n.checked)rest.forEach(x=>x.checked=false);else if(c.checked)n.checked=true},
  seats:n=>{const m=n.closest('.item').querySelector('.imethod'),one=n.value==='1';m.querySelector('[value=ranked]').disabled=!one;if(!one)m.value='plurality'},
  nominee:r=>{const n=r.form.querySelector('[name=name]');if(r.value&&!n.value)n.value=me.user.name??'';else if(!r.value&&n.value===me.user.name)n.value=''},
+ tick:c=>{ticked[c.checked?'add':'delete'](c.value);showTicked()},
  deskWho:r=>{const n=r.form.querySelector('[name=name]');n.value=r.dataset.name},
  scope:()=>{const h=el('how');if(h)h.hidden=document.querySelector('input[name=scope]:checked').value==='quorum'},
  alerts:async c=>{try{await api('PUT','/alerts',{on:c.checked});toast(c.checked?'Email alerts are on.':'Email alerts are off.')}catch(e){c.checked=!c.checked;throw e}},

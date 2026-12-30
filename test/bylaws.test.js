@@ -23,7 +23,8 @@ async function setup() {
   const soon = () => new Date(Date.now() + 36e5).toISOString();
   const meeting = async (extra = {}) => (await a('POST', '/orgs/hoa1/meetings', { title: 'M', starts_at: soon(), items: ['Budget', 'Pool'], ...extra })).id;
   const sign = (who, id, lot_id, extra = {}) => who('POST', `/meetings/${id}/proxy`, { lot_id, proxy_name: 'Ann', proxy_email: 'a@x.com', signature: 'An Owner', agree: true, ...extra });
-  const checkin = (who, id, lot_id) => who('POST', `/meetings/${id}/checkin`, { lot_id });
+  // The board signs everyone in. In these tests a unit is there by proxy if its proxy is on file, and otherwise by its owner.
+  const checkin = async (id, lot_id) => a('POST', `/meetings/${id}/desk/checkin`, { lot_id, name: 'X', as: (await a('GET', `/meetings/${id}/desk`)).units.find(x => x.id === lot_id).proxy ? 'proxy' : 'owner' });
   const vote = (who, item, lot_id, choice) => who('POST', `/items/${item}/vote`, { lot_id, choice });
   return { app, pool, user, a, b, c, d, soon, meeting, sign, checkin, vote };
 }
@@ -32,9 +33,9 @@ test('quorum is more than half of ownership, not of heads', async () => {
   const { a, b, c, d, meeting, checkin } = await setup();
   const id = await meeting();
   await a('POST', `/meetings/${id}/open`);
-  await checkin(b, id, 'lot102');
-  assert.equal((await checkin(c, id, 'lot103')).met, false); // 2 of 4 units and exactly 50%
-  assert.equal((await checkin(d, id, 'lot104')).met, true); // 60%
+  await checkin(id, 'lot102');
+  assert.equal((await checkin(id, 'lot103')).met, false); // 2 of 4 units and exactly 50%
+  assert.equal((await checkin(id, 'lot104')).met, true); // 60%
 });
 
 test('proxies: signed, on time, and limited to what the owner allowed', async () => {
@@ -60,7 +61,7 @@ test('proxies: signed, on time, and limited to what the owner allowed', async ()
   await a('POST', `/meetings/${id}/open`);
   const next = (await a('POST', `/meetings/${id}/adjourn`, { starts_at: soon() })).next_meeting_id;
   await a('POST', `/meetings/${next}/open`);
-  for (const l of ['lot102', 'lot103']) assert.equal((await checkin(a, next, l)).code, 200);
+  for (const l of ['lot102', 'lot103']) assert.equal((await checkin(next, l)).code, 200);
   const now = (await a('GET', `/meetings/${next}`)).items;
   assert.equal((await vote(a, now[0].id, 'lot102', 'yes')).code, 409); // told to vote no
   assert.equal((await vote(a, now[0].id, 'lot102', 'no')).code, 200);
@@ -81,7 +82,7 @@ test('proxies: signed, on time, and limited to what the owner allowed', async ()
   await a('POST', `/meetings/${undated}/open`);
   assert.equal((await sign(c, undated, 'lot103')).code, 409);
   await pool.query('UPDATE proxies SET expires_at=$1 WHERE lot_id=$2', [new Date(Date.now() - 1000).toISOString(), 'lot104']);
-  assert.equal((await checkin(a, undated, 'lot104')).code, 403);
+  assert.equal((await a('POST', `/meetings/${undated}/desk/checkin`, { lot_id: 'lot104', name: 'Ann', as: 'proxy' })).code, 409);
   assert.deepEqual((await app.inject({ url: '/audit/verify' })).json(), { ok: true });
 });
 
@@ -91,10 +92,10 @@ test('a unit behind on assessments cannot attend or vote, but still counts in th
   await sign(b, id, 'lot102');
   await a('POST', `/meetings/${id}/open`);
   await a('PATCH', '/units/lot102', { good_standing: false });
-  for (const who of [b, a]) assert.equal((await checkin(who, id, 'lot102')).code, 403); // owner and proxy holder alike
-  assert.equal((await checkin(a, id, 'lot101')).met, false); // 40% of everyone, not 40/70
+  for (const as of ['owner', 'proxy']) assert.equal((await a('POST', `/meetings/${id}/desk/checkin`, { lot_id: 'lot102', name: 'X', as })).code, 403); // owner and proxy holder alike
+  assert.equal((await checkin(id, 'lot101')).met, false); // 40% of everyone, not 40/70
   await a('PATCH', '/units/lot102', { good_standing: true });
-  assert.equal((await checkin(b, id, 'lot102')).met, true);
+  assert.equal((await checkin(id, 'lot102')).met, true);
   const item = (await a('GET', `/meetings/${id}`)).items[0].id;
   await a('PATCH', '/units/lot102', { good_standing: false }); // falls behind mid-meeting: quorum goes with it
   assert.equal((await a('GET', `/meetings/${id}`)).quorum.met, false);
@@ -108,7 +109,7 @@ test('co-owners share one vote', async () => {
   assert.deepEqual((await spouse('GET', '/me')).communities[0].lots.map(l => l.id), ['lot102']); // no extra dev lot
   const id = await meeting();
   await a('POST', `/meetings/${id}/open`);
-  for (const [who, l] of [[a, 'lot101'], [b, 'lot102'], [spouse, 'lot102']]) assert.equal((await checkin(who, id, l)).code, 200);
+  for (const [l, code] of [['lot101', 200], ['lot102', 200], ['lot102', 409]]) assert.equal((await checkin(id, l)).code, code); // two people, one unit
   const v = await a('GET', `/meetings/${id}`);
   assert.equal(v.quorum.units_present, 2);
   assert.equal((await vote(spouse, v.items[0].id, 'lot102', 'yes')).code, 200);
@@ -122,7 +123,7 @@ test('items pass by their own rule, and finished results never change', async ()
   const run = async (yes, others) => {
     const id = await meeting({ items: rules.map(r => ({ title: r, rule: r })) });
     await a('POST', `/meetings/${id}/open`);
-    for (const [who, l] of [...yes, ...others]) await checkin(who, id, l);
+    for (const [, l] of [...yes, ...others]) await checkin(id, l);
     for (const i of (await a('GET', `/meetings/${id}`)).items) for (const [who, l] of yes) assert.equal((await vote(who, i.id, l, 'yes')).code, 200);
     return id;
   };
@@ -166,8 +167,8 @@ test('the board can change the rules, but not during a meeting', async () => {
   assert.equal((await set({ online_voting: 'binding' })).code, 409);
   assert.equal((await sign(c, id, 'lot103')).code, 201); // proxies now allowed after the start
   await a('PATCH', '/units/lot102', { good_standing: false });
-  assert.equal((await checkin(b, id, 'lot102')).code, 200);
-  assert.equal((await checkin(c, id, 'lot103')).met, true); // exactly 50% is now enough
+  assert.equal((await checkin(id, 'lot102')).code, 200);
+  assert.equal((await checkin(id, 'lot103')).met, true); // exactly 50% is now enough
   const v = await a('GET', `/meetings/${id}`);
   assert.equal(v.online_voting, 'off');
   assert.match((await vote(b, v.items[0].id, 'lot102', 'yes')).error, /turned off/);

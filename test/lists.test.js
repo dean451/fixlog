@@ -27,7 +27,7 @@ test('voting gathers every meeting, and the audit log never shows how a unit vot
   assert.ok(ids.includes(next) && ids.includes(second) && !ids.includes(first)); // the continuation stands in for it
 
   await a('POST', `/meetings/${second}/open`);
-  for (const [who, lot] of [[a, 'lot101'], [b, 'lot102']]) assert.equal((await who('POST', `/meetings/${second}/checkin`, { lot_id: lot })).code, 200);
+  for (const lot of ['lot101', 'lot102']) assert.equal((await a('POST', `/meetings/${second}/desk/checkin`, { lot_id: lot, as: 'owner', name: 'X' })).code, 200);
   const view = async (who) => (await who('GET', '/orgs/hoa1/voting')).meetings.find(v => v.meeting.id === second);
   assert.equal((await b('POST', `/items/${(await view(b)).items[0].id}/vote`, { lot_id: 'lot102', choice: 'no' })).code, 200);
   const seen = await view(b);

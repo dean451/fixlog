@@ -81,7 +81,7 @@ test('corrections, owners arriving after their proxy, and limits of the desk', a
   const [budget, pool] = (await view()).items.map(i => i.id);
   for (const [m, u, x] of [['GET', 'desk'], ['POST', 'desk/checkin', { lot_id: 'lot102', as: 'owner', name: 'x' }], ['POST', 'desk/vote', { lot_id: 'lot102', votes: {} }]]) assert.equal((await b(m, `/meetings/${id}/${u}`, x)).code, 403);
   await b('POST', `/meetings/${id}/proxy`, { lot_id: 'lot102', proxy_name: 'A', proxy_email: 'a@x.com', signature: 'B', agree: true });
-  for (const l of ['lot101', 'lot102']) await a('POST', `/meetings/${id}/checkin`, { lot_id: l });
+  await arrive(101); await arrive(102, 'proxy');
   await arrive(103); await arrive(104);
   assert.equal((await desk('checkin/undo', { lot_id: 'lot104' })).units_present, 3);
   assert.equal((await arrive(102, 'owner', 'Bea')).code, 200); // owner turns up
@@ -96,7 +96,7 @@ test('corrections, owners arriving after their proxy, and limits of the desk', a
   await a('PATCH', '/units/lot104', { good_standing: false });
   assert.equal((await arrive(104)).code, 403);
   const d = await a('GET', `/meetings/${id}/desk`);
-  assert.deepEqual(d.units.map(x => [x.id, x.blocked, x.seat?.attendee ?? null, x.voted.length]), [['lot101', false, null, 0], ['lot102', false, 'Bea', 1], ['lot103', false, 'Someone', 0], ['lot104', true, null, 0]]);
+  assert.deepEqual(d.units.map(x => [x.id, x.blocked, x.seat?.attendee ?? null, x.voted.length]), [['lot101', false, 'Someone', 0], ['lot102', false, 'Bea', 1], ['lot103', false, 'Someone', 0], ['lot104', true, null, 0]]);
   assert.ok(!JSON.stringify(d).includes('"choice"')); // the desk sees who has voted, not how
   assert.deepEqual(await verify(), { ok: true });
 });
@@ -109,5 +109,23 @@ test('two desks acting on the same unit at once: one wins cleanly', async () => 
   const ballots = await Promise.all(['yes', 'no'].map(c => desk('vote', { lot_id: 'lot103', votes: Object.fromEntries(items.map(i => [i.id, c])) })));
   assert.deepEqual(ballots.map(r => r.code).sort(), [200, 409]);
   assert.deepEqual((await view()).items.map(i => i.voted_lots.length), [1, 1]);
+  assert.deepEqual(await verify(), { ok: true });
+});
+
+test('only the board signs people in, and people on the call count and vote', async () => {
+  const { a, b, id, desk, view, verify } = await setup();
+  assert.equal((await b('POST', `/meetings/${id}/checkin`, { lot_id: 'lot102' })).code, 404); // owners have no way to do it themselves
+  assert.equal((await desk('checkin', { lot_id: 'lot102', as: 'owner', name: 'Bea', remote: true }, b)).code, 403);
+  await b('POST', `/meetings/${id}/proxy`, { lot_id: 'lot102', proxy_name: 'Ann', proxy_email: 'a@x.com', signature: 'B', agree: true });
+  assert.equal((await desk('checkin', { lot_id: 'lot102', as: 'proxy', name: 'Ann' })).units_proxy, 1);
+  const q = await desk('checkin', { lot_id: 'lot102', as: 'owner', name: 'Bea', remote: true }); // the owner dials in after all
+  assert.deepEqual([q.units_present, q.units_proxy, q.units_remote], [1, 0, 1]);
+  for (const n of [101, 103]) await desk('checkin', { lot_id: `lot${n}`, as: 'owner', name: 'X' });
+  const mine = await b('GET', `/meetings/${id}`);
+  assert.deepEqual(mine.lots.map(l => [l.checked_in, l.remote]), [[true, true]]);
+  assert.equal((await b('POST', `/items/${mine.items[0].id}/vote`, { lot_id: 'lot102', choice: 'yes' })).code, 200);
+  assert.deepEqual((await view()).items[0].voted_lots.includes('lot102'), true);
+  const { units } = await a('GET', `/meetings/${id}/desk`);
+  assert.ok(units.every(x => x.names.every(n => !n.includes('@')))); // names only: this is what gets printed
   assert.deepEqual(await verify(), { ok: true });
 });

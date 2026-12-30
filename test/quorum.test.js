@@ -22,8 +22,9 @@ test('quorum shrinks on adjournment; proxies count; votes weighted', async () =>
   const a = await user('a@x.com'), b = await user('b@x.com'); // a is board (first user); lots l1, l2
 
   await call(a, 'POST', '/meetings/m1/open');
-  await call(a, 'POST', '/meetings/m1/checkin', { lot_id: 'l1' });
-  await call(b, 'POST', '/meetings/m1/checkin', { lot_id: 'l2' });
+  const signIn = (m, lot_id, as = 'owner') => call(a, 'POST', `/meetings/${m}/desk/checkin`, { lot_id, as, name: 'X' });
+  await signIn('m1', 'l1');
+  await signIn('m1', 'l2');
   assert.equal((await call(a, 'GET', '/meetings/m1')).json().quorum.met, false); // 2/4 < 75%
   assert.equal((await call(a, 'POST', '/items/i1/vote', { lot_id: 'l1', choice: 'yes' })).statusCode, 409);
 
@@ -31,8 +32,8 @@ test('quorum shrinks on adjournment; proxies count; votes weighted', async () =>
   const m2 = adj.next_meeting_id;
   await call(a, 'POST', `/meetings/${m2}/open`);
   await call(b, 'POST', `/meetings/${m2}/proxy`, { lot_id: 'l2', proxy_email: 'a@x.com', proxy_name: 'A', signature: 'B Owner', agree: true });
-  await call(a, 'POST', `/meetings/${m2}/checkin`, { lot_id: 'l1' });
-  await call(a, 'POST', `/meetings/${m2}/checkin`, { lot_id: 'l2' }); // proxy
+  await signIn(m2, 'l1');
+  await signIn(m2, 'l2', 'proxy');
   const view = (await call(a, 'GET', `/meetings/${m2}`)).json();
   assert.equal(view.quorum.required_pct, 25);
   assert.equal(view.quorum.present, 2);
