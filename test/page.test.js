@@ -29,6 +29,6 @@ test('a server with sample data always says it is a demo, even one set up for th
     let config;
     for (let n = 0; n < 100 && !config; n++) { await new Promise(ok => setTimeout(ok, 100)); config = await fetch(`http://127.0.0.1:${port}/config`).then(r => r.json()).catch(() => undefined); }
     assert.equal(config?.demo, true);
-    assert.equal(config.devLogin, false);
+    assert.deepEqual([config.copies, config.copy, config.bid], [true, false, null]); // everyone starts without a copy, in a lobby that shows nothing
   } finally { child.kill(); }
 });

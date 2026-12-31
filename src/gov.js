@@ -35,8 +35,8 @@ const email = (s) => { const e = String(s ?? '').trim().toLowerCase(); return /^
 // undefined = not a valid date, null = none given
 const date = (s) => { if (s === undefined || s === null || s === '') return null; const d = new Date(s); return typeof s === 'string' && !isNaN(d) ? d.toISOString() : undefined; };
 
-export async function registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, demoBid }) {
-  const devMode = !googleClientId && process.env.NODE_ENV !== 'production';
+export async function registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, devLogin, demoBid }) {
+  const devMode = devLogin;
   await app.register(fstatic, { root: fileURLToPath(new URL('../web/', import.meta.url)), wildcard: false,
     // Google's sign-in button needs to know which site it is on, and may open a popup that reports back here.
     setHeaders: (reply, path) => { if (path.endsWith('index.html')) reply.header('referrer-policy', 'no-referrer-when-downgrade').header('cross-origin-opener-policy', 'same-origin-allow-popups'); } });
