@@ -50,6 +50,7 @@ function codeVersion(dir) {
 
 export async function build({ pool, uploadDir = './uploads', logger = false, secret = 'dev-secret-change-me', googleClientId, maxFile = MAX_FILE, codeDir = import.meta.dirname, openSignup = process.env.OPEN_SIGNUP === '1',
   demo = !googleClientId && process.env.NODE_ENV !== 'production', verifyGoogle, mail = null, pay = null,
+  devLogin = !googleClientId && process.env.NODE_ENV !== 'production', // sign-in without a password: only for a computer of your own, or a demo copy that holds nothing real
   secureCookies = process.env.NODE_ENV === 'production' }) { // production is behind https, so the sign-in must never travel without it
   const running = codeVersion(codeDir);
   const app = Fastify({ logger });
@@ -470,7 +471,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     return [...new Set([...rows, ...unfinished].map(r => r.id))];
   };
 
-  const { audit } = await registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, demoBid: () => repairs.demoBid() });
+  const { audit } = await registerGov(app, { pool, homes, me, access, communitiesOf, canCreate, googleClientId, demo, verifyGoogle, secureCookies, devLogin, demoBid: () => repairs.demoBid() });
   await registerCommunity(app, { pool, me, access, audit, announce, mailingList, canCreate, uploadDir, saveUploads, sendStored, categoriesFor });
   await registerIntake(app, { pool, access, audit, log, alert, getOrg, categoriesFor, endOfDay });
   await registerDues(app, { pool, me, access, audit });

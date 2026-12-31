@@ -113,7 +113,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px
 @media(max-width:640px){#demo .step{display:grid}}@media(min-width:1000px){#demo{position:fixed;top:auto;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(860px,calc(100vw - 40px));border:1px solid #35505f;border-radius:18px;padding:12px 14px;box-shadow:0 14px 44px #0006}body.demo main{padding-bottom:190px}body.demo #toast{bottom:150px}}@media print{#demo{display:none}}
 .stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr))}.stats a{gap:2px}.bidder{display:grid;gap:9px;padding:12px 0;border-top:1px solid var(--line)}.bidder:first-child{border-top:0}.shots{display:flex;flex-wrap:wrap;gap:10px}.shots img{width:150px;height:110px;object-fit:cover;border-radius:10px}
 .prob{align-content:start}.many{display:flex;align-items:baseline;gap:8px}.plan{list-style:none;margin:0;padding:0;display:grid}.plan li{position:relative;padding:0 0 18px 32px}.plan li:last-child{padding-bottom:0}.plan li::before{content:"";position:absolute;left:0;top:3px;width:18px;height:18px;border-radius:50%;border:2px solid var(--btnline);background:var(--paper);box-sizing:border-box}.plan li:not(:last-child)::after{content:"";position:absolute;left:8px;top:23px;bottom:-1px;width:2px;background:var(--line)}.plan .ok::before{background:var(--act);border-color:var(--act)}.plan .ok::after{background:var(--act)!important}.plan .now::before{border-color:var(--act);border-width:5px}.steprow{display:grid;grid-template-columns:1fr 160px auto;gap:10px;align-items:end}.meter i.later{opacity:.4}@media(max-width:640px){.steprow{grid-template-columns:1fr auto}.steprow>:first-child{grid-column:1/-1}}
-.demostrip{background:#ffd54a;color:#1d1a00;padding:9px 16px;text-align:center;font-size:.93rem;line-height:1.4}.demostrip b,#demo b.tagged{color:inherit;letter-spacing:.06em}#demo b.tagged{flex:none;background:#ffd54a;color:#1d1a00;border-radius:6px;padding:2px 8px;font-size:.8rem}.demonote{padding:8px 12px;border-left:4px solid #ffd54a;background:var(--ground);color:var(--ink);font-size:.91rem;border-radius:4px}
+.demostrip{background:#ffd54a;color:#1d1a00;padding:9px 16px;text-align:center;font-size:.93rem;line-height:1.4}.demostrip button{min-height:30px;padding:2px 11px;font-size:.86rem;background:#fff;color:#1d1a00;border-color:#b89a2c}.demostrip b,#demo b.tagged{color:inherit;letter-spacing:.06em}#demo b.tagged{flex:none;background:#ffd54a;color:#1d1a00;border-radius:6px;padding:2px 8px;font-size:.8rem}.demonote{padding:8px 12px;border-left:4px solid #ffd54a;background:var(--ground);color:var(--ink);font-size:.91rem;border-radius:4px}
 .homes dl{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0}.homes dd{margin:0}.folks[hidden],.lease[hidden]{display:none}.opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
 .tickrow{display:flex;align-items:center;border-top:1px solid var(--line)}.tickrow:first-child{border-top:0}.tickrow label{display:grid;place-items:center;width:44px;height:54px;margin-left:-12px;flex:none;cursor:pointer}.tickrow label:empty{cursor:default}.tickrow input{width:22px;height:22px}.units .tickrow a{flex:1;min-width:0;border:0}
@@ -299,7 +299,7 @@ function bidForm(v){
 const bidToken=()=>location.hash.match(/^#\/bid\/([\w-]+)$/)?.[1];
 async function bidView(){
   const token=bidToken();let v;
-  try{v=await api('GET','/bids/'+token)}catch(e){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>This link isn't in use</h1><p>${e.status===404?'The job may have been withdrawn. Ask the people who sent it to you.':esc(e.message)}</p></div></main>`;return demoBar()}
+  try{v=await api('GET','/bids/'+token)}catch(e){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>This link isn't in use</h1><p>${e.status===404&&cfg.copies?'Links in the demo only work in the browser that made them, and are cleared after an hour without use. Or the board withdrew it.':e.status===404?'The job may have been withdrawn. Ask the people who sent it to you.':esc(e.message)}</p></div></main>`;return demoBar()}
   if(bidToken()!==token)return;
   const a=v.association,y=v.yours,call=[a.phone&&tel(a.phone),a.email&&mail(a.email)].filter(Boolean).join(' ');
   const facts=y?`<div class="card"><p class="soft">Your price</p><p class="big">${dollars(y.amount_cents)}</p><p>${esc(y.summary)}</p>${y.note?`<p class="soft pre">${esc(y.note)}</p>`:''}</div>`:'';
@@ -333,6 +333,7 @@ const DEMO_NOTE='Demo only. This goes to no one, and nobody will come.';
 function markDemo(){
   if(!cfg.demo)return;
   if(!el('strip')){const s=document.createElement('div');s.id='strip';s.className='demostrip';s.setAttribute('role','note');s.innerHTML='<b>DEMO</b> A made-up community. Nothing you send reaches anyone, so please don\'t use real names, addresses or photos. In a real emergency, call 911.';document.body.prepend(s)}
+  if(cfg.copy&&!el('over-again')){const b=document.createElement('button');b.id='over-again';b.className='quiet';b.dataset.do='startOver';b.textContent='Start over';el('strip').append(' ',b)}else if(!cfg.copy)el('over-again')?.remove();
   document.querySelectorAll('#app main form[data-submit]:not([data-marked])').forEach(f=>{f.dataset.marked=1;const p=document.createElement('p');p.className='demonote';p.textContent=f.dataset.submit==='dev'?'Demo only. Make up an email address.':DEMO_NOTE;f.append(p)});
   if(!document.title.startsWith('DEMO'))document.title='DEMO: '+document.title}
 function demoBar(){
@@ -344,7 +345,10 @@ function demoBar(){
    <div class="who-am"><b class="tagged">DEMO</b>${CAST.map(([k,n,r])=>`<button data-do="tryAs" data-as="${k}" aria-pressed="${k===who}">${n===r?n:`${n}, ${r.toLowerCase()}`}</button>`).join('')}${s?'':'<button class="go" data-do="tourStart">Take the tour</button>'}</div>`;
   if(bar.innerHTML!==html)bar.innerHTML=html}
 // Becomes one of the four, and opens a page. The contractor has no account, only a link.
+// Everyone who visits the demo gets a community of their own, made when they first tap something.
+const begin=async()=>{if(cfg.copies&&!cfg.copy){await api('POST','/demo/start');cfg.copy=true}};
 async function become(who,to='#/home'){
+  await begin();
   if(who==='contractor'){cfg=await api('GET','/config');if(!cfg.bid)throw new Error('No contractor has been asked for a price yet. Ask one as the board.');to='#/bid/'+cfg.bid.token}
   else{await api('POST','/auth/dev',{try:who});view=who==='board'?'board':null;if(view)keepView()}
   history.pushState(null,'',to);await boot()}
@@ -1246,6 +1250,7 @@ const actions={
   const [{costs},r]=await Promise.all([api('GET',`/orgs/${ORG}/costs`),api('GET',`/orgs/${ORG}/repairs`)]),boss=costs.filter(c=>/manag/i.test(c.purpose)).reduce((s,c)=>s+perYear(c),0),work=r.finished.reduce((s,j)=>s+j.final_cents,0);
   if(await ask({title:'One leak, start to finish',body:`Nobody waited on hold, and every step is on the record. This made-up community pays ${whole(boss)} a year for management, and has spent ${whole(work)} on repairs. That is the money Fixlog wants to move to the people who fix things.`,ok:'Play the next story'})){setTour({n:0,id:'many'});await tourGo(0)}},
  tourEnd:async()=>setTour(null),
+ startOver:async()=>{if(!await ask({title:'Start over?',body:'Everything you did in this demo is erased, and you get a new copy.',ok:'Start over'}))return;await api('POST','/demo/reset');setTour(null);me=null;history.pushState(null,'','#/home');await boot();scrollTo(0,0)},
  copyBid:async b=>{await navigator.clipboard.writeText(b.dataset.link);toast('Link copied. Paste it into a text or an email.')},
  dropBid:async b=>{if(!await ask({title:`Withdraw the link for ${b.dataset.name}?`,body:'Their link stops working. You can ask them again later.',ok:'Withdraw'}))return;await api('DELETE','/bids/'+b.dataset.id);await render();toast('Withdrawn.')},
  bidNo:async()=>{const reason=await ask({title:'Say no to this job?',body:'The board is told, so they can ask someone else.',input:'Why (optional)',optional:true,ok:'Say no'});if(reason===null)return;await api('POST',`/bids/${bidToken()}/decline`,{reason});await bidView();toast('Thank you. The board knows.')},
@@ -1340,7 +1345,7 @@ const submits={
   await api('PUT',`/orgs/${ORG}/board`,{emails});if(!emails.includes(me.user.email))location.hash='#/home';await boot();toast('Board saved.')},
  addUnits:async f=>{const units=lines(f.list.value);if(!await oneUnit(units))return;const r=await api('POST',`/orgs/${ORG}/units`,{units});await render();toast(`${many(r.added,'unit')} added.`)},
  createCommunity:async f=>{const units=lines(f.units.value);if(!await oneUnit(units))return;const r=await api('POST','/communities',{name:f.name.value,units});localStorage.setItem('community',r.id);view='board';keepView();location.hash='#/settings';await boot();toast('Your community is ready. Add its details here.')},
- dev:async f=>{await api('POST','/auth/dev',{email:f.email.value.trim().toLowerCase(),name:f.fullname.value.trim()});await boot()},
+ dev:async f=>{await begin();await api('POST','/auth/dev',{email:f.email.value.trim().toLowerCase(),name:f.fullname.value.trim()});await boot()},
  createTicket:async f=>{if(!f.title.value.trim()){f.title.focus();throw new Error("Write one line about it first.")}
   const files=[...f.files.files],btn=document.querySelector('form .main'),was=btn.textContent,say=t=>btn.textContent=t;
   try{say('Sending');
@@ -1567,9 +1572,9 @@ async function loginView(){
   const signIn=cfg.devLogin?`<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div></form>`:'';
   localStorage.removeItem('tour');document.title='Fixlog';demoBar();
   if(cfg.demo&&cfg.devLogin){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main class="start"><div class="part"><p><span class="tag">Demo</span></p><h1>Your dues should fix things.</h1><p class="lead">Fixlog runs a community without a management company. Report a problem, get prices from contractors, approve one, and see what every repair cost.</p></div>
-   <div class="row"><button class="main" data-do="tourStart">Follow one leak, start to finish</button><button data-do="tourStart" data-tour="many">One problem, many neighbors</button></div><p class="soft">Two short stories. You play every part, and nothing you do is real.</p><div></div>
+   <div class="row"><button class="main" data-do="tourStart">Follow one leak, start to finish</button><button data-do="tourStart" data-tour="many">One problem, many neighbors</button></div><p class="soft">Two short stories. You play every part, and nothing you do is real.</p><p class="soft">${cfg.cleared?'<b>Your last copy was cleared.</b> ':''}${cfg.copies?'You get a copy of your own, which no one else can see. It is cleared after an hour without use.':'Everyone who opens this demo shares it.'}</p><div></div>
    <div class="part"><h2>Or look around as</h2><div class="cast">${CAST.map(([k,n,r,d])=>`<button data-do="tryAs" data-as="${k}"><i>${n[0]}</i><b>${n===r?n:`${n}, ${r.toLowerCase()}`}</b><span>${d}</span></button>`).join('')}</div></div>
-   <details class="card"><summary>Sign in as someone else</summary>${signIn}<p class="soft">Everyone here is made up, and everything starts over when Fixlog restarts.</p></details></main>`;return markDemo()}
+   <details class="card"><summary>Sign in as someone else</summary>${signIn}<p class="soft">Everyone here is made up.</p></details></main>`;return markDemo()}
   el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>Sign in</h1><p>Report problems, reach your board and vote, all in one place.</p><div id="g"></div>
    ${cfg.devLogin?`${signIn}<p class="soft">Test sign-in, used because Google is not set up. It has no password, so Fixlog only answers on this computer. Do not share it online until Google sign-in is on.</p>`:''}</div></main>`;
   if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google||!el('g'))return;clearInterval(t);

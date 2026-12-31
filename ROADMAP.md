@@ -41,7 +41,7 @@ Ideas 2 and 5 can be built and tried in the demo now. Nothing reaches real neigh
 2. Automatic deploys from main, a database that is backed up every day, and a restore that has been practiced.
 3. Real sign-in, https, and email.
 4. A trial with the board only, then a few owners, then everyone.
-5. A public demo where every visitor gets a copy of their own. Today everyone who opens one demo shares it, so a stranger would see what the last visitor typed.
+5. A public demo. Every visitor already gets a copy of their own, so it only needs a host.
 
 ## 5. Who pays: the community or the owner
 **Today:** a request says nothing about whose job it is, which is one of the most common arguments in a condo.

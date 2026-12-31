@@ -27,7 +27,15 @@ Until those exist, an association still needs a bookkeeper and an attorney. The 
 
 ## Try it
     npm install && npm start      # http://localhost:3000
-That starts a made-up community that resets on every restart. The first page plays one leak from start to finish, and the bar on every page switches between an owner, a renter, a board member and a contractor in one tap. Sample data is always marked as a demo: a strip on every page, a note on every form and message, and DEMO in the tab. It can't be turned off, it never emails anyone, and it never moves real money. `npm run demo` always starts it, on http://localhost:3001.
+That starts the demo. Every visitor gets a made-up community of their own, which nobody else can see and which is cleared after an hour without use. The first page plays one leak from start to finish, and the bar on every page switches between an owner, a renter, a board member and a contractor in one tap. Sample data is always marked as a demo: a strip on every page, a note on every form and message, and DEMO in the tab. It can't be turned off, it never emails anyone, and it never moves real money. `npm run demo` always starts it, on http://localhost:3001.
+
+### A public demo
+
+    NODE_ENV=production npm run demo
+
+Run it behind https, on a host with at least 1 GB of memory. A hundred copies in use took about 500 MB, and `DEMO_COPIES` sets how many can be open at once (100 to begin with). When it is full, a copy that has been idle for ten minutes makes room. Photos can be up to 10 MB, only the visitor who added them can see them, and they are deleted with the copy. Nothing needs a database or a key. Don't put a real community's settings on that host.
+
+A demo with test payments or Google sign-in switched on is shared by everyone who opens it, so keep those on your own computer.
 
 ## Update
     npm run update      # gets the latest code, installs what it needs, and restarts Fixlog
