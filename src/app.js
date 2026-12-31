@@ -37,6 +37,7 @@ import { registerIntake, URGENT_HOURS } from './intake.js';
 import { registerDues } from './dues.js';
 import { registerPay } from './pay.js';
 import { registerRepairs } from './repairs.js';
+import { registerProblems } from './problems.js';
 import { occupancyStore, registerOccupancy, toAnswer, residentLabel } from './occupancy.js';
 import { HOA_TYPES, OLD_TYPES, suggestType } from './types.js';
 
@@ -322,7 +323,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
     }
     if (t.about_lot_id) ticket.about_address = (await rows('SELECT address FROM lots WHERE id=$1', [t.about_lot_id]))[0]?.address;
     if (t.rule_id && t.kind === 'request') ticket.rule_title = (await rows('SELECT title FROM house_rules WHERE id=$1', [t.rule_id]))[0]?.title;
-    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: u.role === 'resident' ? e.rows.map(x => x.type === 'repair_finished' ? { ...x, detail: x.detail.replace(/, \$[\d,.]+$/, '') } : x) : e.rows, repair: await repairs.repairFor(t, u) };
+    return { ticket, attachments: visible(a.rows), messages: visible(m.rows), timeline: u.role === 'resident' ? e.rows.map(x => x.type === 'repair_finished' ? { ...x, detail: x.detail.replace(/, \$[\d,.]+$/, '') } : x) : e.rows, repair: await repairs.repairFor(t, u), problem: await problems.problemOf(t) };
   });
 
   app.get('/orgs/:orgId/categories', async (req, reply) => {
@@ -376,7 +377,7 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   // An open request always has a finish date. One that was closed before finish dates existed gets one when it opens again.
   const keepFixBy = async (t) => t.fix_by || pool.query('UPDATE tickets SET fix_by=$1 WHERE id=$2', [endOfDay(Date.now() + (await getOrg(t.org_id)).fix_days * 864e5).toISOString(), t.id]);
 
-  let repairs; // set below, once everything it needs exists
+  let repairs, problems; // set below, once everything it needs exists
   async function setStatus(t, status, u, { quiet } = {}) {
     if (status === t.status) return;
     await pool.query('UPDATE tickets SET status=$1, done_at=$2 WHERE id=$3', [status, status === 'done' ? new Date().toISOString() : null, t.id]);
@@ -475,7 +476,9 @@ export async function build({ pool, uploadDir = './uploads', logger = false, sec
   await registerDues(app, { pool, me, access, audit });
   await registerPay(app, { pool, me, access, audit, pay, demo });
   registerOccupancy(app, { pool, me, audit, store: homes });
-  repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, sendStored, mail, isRepair: (t) => t.kind === 'request' && !TOPICS.includes(t.category) });
+  const isRepair = (t) => t.kind === 'request' && !TOPICS.includes(t.category);
+  repairs = registerRepairs(app, { pool, me, access, audit, log, alert, setStatus, sendStored, mail, isRepair });
+  problems = registerProblems(app, { pool, me, access, audit, log, alert, setStatus, isRepair, categoriesFor, getOrg, suggestType, endOfDay, oneAtATime: repairs.oneAtATime });
   await registerHomes(app, { pool, homes, me, access, audit, log });
   await registerOpen(app, { pool, me, access, audit, uploadDir });
   return app;

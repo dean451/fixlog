@@ -170,3 +170,12 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS from_resident text; -- 'Renter' or 
 CREATE TABLE IF NOT EXISTS bids (id text PRIMARY KEY, org_id text NOT NULL, ticket_id text NOT NULL, contractor_id text NOT NULL, contractor text NOT NULL, token text NOT NULL UNIQUE, scope text NOT NULL, place text, photos text NOT NULL, due_on text NOT NULL,
   created_at timestamptz NOT NULL, opened_at timestamptz, declined_at timestamptz, decline_reason text, cancelled_at timestamptz, job_id text);
 CREATE INDEX IF NOT EXISTS bids_ticket ON bids (ticket_id);
+-- Known problems and large projects (see problems.js). Everything here is the board's wording. project: a problem big enough to need a plan. closed_at: fixed.
+CREATE TABLE IF NOT EXISTS problems (id text PRIMARY KEY, org_id text NOT NULL, title text NOT NULL, body text, place text, project boolean NOT NULL DEFAULT false, budget_cents bigint, paid_from text, target_on text,
+  created_by text NOT NULL, created_at timestamptz NOT NULL, closed_at timestamptz);
+CREATE INDEX IF NOT EXISTS problems_org ON problems (org_id);
+CREATE TABLE IF NOT EXISTS problem_people (problem_id text NOT NULL, email text NOT NULL, created_at timestamptz NOT NULL, PRIMARY KEY (problem_id, email)); -- "I have this too"
+CREATE TABLE IF NOT EXISTS problem_steps (id text PRIMARY KEY, problem_id text NOT NULL, pos integer NOT NULL, title text NOT NULL, due_on text, done_on text);
+CREATE TABLE IF NOT EXISTS problem_updates (id text PRIMARY KEY, problem_id text NOT NULL, body text NOT NULL, created_at timestamptz NOT NULL);
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS problem_id text; -- the known problem this request is part of
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS created_by_board boolean NOT NULL DEFAULT false; -- work the board planned, which nobody reported

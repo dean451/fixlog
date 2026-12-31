@@ -125,6 +125,12 @@ Requests > Repairs and costs shows every owner the approved work: what it is, th
 
 Which spending needs a vote at an open meeting is a question for the bylaws and an attorney. Fixlog counts approvals and doesn't decide whether they were enough.
 
+## Known problems and large projects
+
+The board can share a problem in its own words, from someone's request or from scratch. Everyone who lives there sees it, how many people have it, and the latest update, and can press "I have this too". While someone types a new report, Fixlog shows known problems that sound the same. The board can add other people's requests to a known problem, and marking it fixed closes them all.
+
+A big problem can be a large project, with a budget, where the money comes from, steps and dates. Prices, approvals, visits and costs come from the requests that are part of it, and a project can have several contractors at work. Renters see the plan and the visits, not the costs. Nobody but the board sees who reported anything. People who only pressed "I have this too" are not emailed yet.
+
 ## Units, rules and violations
 - **Your unit** (top corner): the household, a mailing address, and what neighbors may see. Everything is hidden from neighbors until someone ticks it, and co-owners with their own sign-in decide for themselves.
 - **Rules and documents** (Community): the board writes short rules and information pages. One search covers those and document titles, but not the text inside files.
