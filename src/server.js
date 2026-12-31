@@ -22,10 +22,11 @@ if (DATABASE_URL) {
 // Only for permanent data: the demo never emails anyone.
 let mail = null;
 try { if (DATABASE_URL) mail = mailSettings(process.env); } catch (e) { stop(e.message); }
+// Sample data is always a demo, wherever it runs, so every page says so and nobody takes it for a real community.
+const isDemo = !DATABASE_URL;
 // Test payments only, and only in the demo, so they never mix with real balances.
-const isDemo = !DATABASE_URL && NODE_ENV !== 'production';
 let pay = null;
-try { pay = isDemo ? paySettings(process.env) : null; } catch (e) { stop(e.message); }
+try { pay = isDemo && NODE_ENV !== 'production' ? paySettings(process.env) : null; } catch (e) { stop(e.message); }
 if (pay) console.log('Test bank payments are on. No real money moves.');
 await pool.query(schemaSql);
 if (!DATABASE_URL) await seed(pool, 40); // a real database starts empty: the first person to sign in sets up a community
