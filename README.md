@@ -27,7 +27,7 @@ Until those exist, an association still needs a bookkeeper and an attorney. The 
 
 ## Try it
     npm install && npm start      # http://localhost:3000
-That starts a made-up community that resets on every restart. The first page plays one leak from start to finish, and the bar on every page switches between an owner, a renter, a board member and a contractor in one tap. `npm run demo` always starts it, on http://localhost:3001.
+That starts a made-up community that resets on every restart. The first page plays one leak from start to finish, and the bar on every page switches between an owner, a renter, a board member and a contractor in one tap. Sample data is always marked as a demo: a strip on every page, a note on every form and message, and DEMO in the tab. It can't be turned off, it never emails anyone, and it never moves real money. `npm run demo` always starts it, on http://localhost:3001.
 
 ## Update
     npm run update      # gets the latest code, installs what it needs, and restarts Fixlog

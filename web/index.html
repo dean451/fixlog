@@ -113,6 +113,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 6px
 @media(max-width:640px){#demo .step{display:grid}}@media(min-width:1000px){#demo{position:fixed;top:auto;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(860px,calc(100vw - 40px));border:1px solid #35505f;border-radius:18px;padding:12px 14px;box-shadow:0 14px 44px #0006}body.demo main{padding-bottom:190px}body.demo #toast{bottom:150px}}@media print{#demo{display:none}}
 .stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr))}.stats a{gap:2px}.bidder{display:grid;gap:9px;padding:12px 0;border-top:1px solid var(--line)}.bidder:first-child{border-top:0}.shots{display:flex;flex-wrap:wrap;gap:10px}.shots img{width:150px;height:110px;object-fit:cover;border-radius:10px}
 .prob{align-content:start}.many{display:flex;align-items:baseline;gap:8px}.plan{list-style:none;margin:0;padding:0;display:grid}.plan li{position:relative;padding:0 0 18px 32px}.plan li:last-child{padding-bottom:0}.plan li::before{content:"";position:absolute;left:0;top:3px;width:18px;height:18px;border-radius:50%;border:2px solid var(--btnline);background:var(--paper);box-sizing:border-box}.plan li:not(:last-child)::after{content:"";position:absolute;left:8px;top:23px;bottom:-1px;width:2px;background:var(--line)}.plan .ok::before{background:var(--act);border-color:var(--act)}.plan .ok::after{background:var(--act)!important}.plan .now::before{border-color:var(--act);border-width:5px}.steprow{display:grid;grid-template-columns:1fr 160px auto;gap:10px;align-items:end}.meter i.later{opacity:.4}@media(max-width:640px){.steprow{grid-template-columns:1fr auto}.steprow>:first-child{grid-column:1/-1}}
+.demostrip{background:#ffd54a;color:#1d1a00;padding:9px 16px;text-align:center;font-size:.93rem;line-height:1.4}.demostrip b,#demo b.tagged{color:inherit;letter-spacing:.06em}#demo b.tagged{flex:none;background:#ffd54a;color:#1d1a00;border-radius:6px;padding:2px 8px;font-size:.8rem}.demonote{padding:8px 12px;border-left:4px solid #ffd54a;background:var(--ground);color:var(--ink);font-size:.91rem;border-radius:4px}
 .homes dl{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0}.homes dd{margin:0}.folks[hidden],.lease[hidden]{display:none}.opt{display:flex;gap:10px;align-items:flex-start}.opt input{width:20px;height:20px;margin:2px 0 0;flex:none}
 .paper{font-family:Georgia,serif;line-height:1.6;gap:16px;color:var(--ink);max-width:720px}.paper .lines{display:grid;gap:26px;margin-top:20px}.paper .lines div{border-top:1px solid var(--ink);padding-top:4px;font-size:.85rem}
 .tickrow{display:flex;align-items:center;border-top:1px solid var(--line)}.tickrow:first-child{border-top:0}.tickrow label{display:grid;place-items:center;width:44px;height:54px;margin-left:-12px;flex:none;cursor:pointer}.tickrow label:empty{cursor:default}.tickrow input{width:22px;height:22px}.units .tickrow a{flex:1;min-width:0;border:0}
@@ -193,7 +194,7 @@ async function upload(id,files,internal,progress){const failed=[];uploading++;
   if(failed.length)unsent.set(id,[...(unsent.get(id)??[]),...failed]);
   return failed.length}
 let toastTimer;
-function toast(msg,bad){const t=el('toast');t.textContent=msg;t.className=bad?'bad':'';t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,bad?9000:4000)}
+function toast(msg,bad){const t=el('toast');t.textContent=cfg.demo&&!bad?'Demo: '+msg:msg;t.className=bad?'bad':'';t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,bad?9000:4000)}
 const fail=e=>{if(e.status===401&&me){me=null;boot()}toast(e.message,true)};
 let me=null,ticketKey=null;
 // com.role is the role in the current view: a board member in resident view counts as an owner, here and on the server.
@@ -204,7 +205,7 @@ const renter=()=>com?.role==='resident', votes=()=>!renter()||com.proxy; // live
 // Resolves on the tap itself, not on the dialog's 'close' event: that event can arrive late, and a second dialog
 // opened in between would swallow the answer to the first, silently losing a vote.
 function ask({title,body,ok,input,type='text',optional,value=''}){return new Promise(done=>{const d=el('dlg'),finish=v=>{d.close();done(v)};
-  el('dform').innerHTML=`<h2>${esc(title)}</h2><p>${esc(body)}</p>${input?`<label class="f">${esc(input)}<input id="dval" type="${type}" ${optional?'':'required'} autocomplete="off" value="${esc(value)}"></label>`:''}
+  el('dform').innerHTML=`<h2>${esc(title)}</h2>${cfg.demo?`<p class="demonote">${DEMO_NOTE}</p>`:''}<p>${esc(body)}</p>${input?`<label class="f">${esc(input)}<input id="dval" type="${type}" ${optional?'':'required'} autocomplete="off" value="${esc(value)}"></label>`:''}
    <div class="row"><button class="main">${esc(ok)}</button><button type="button" id="dno">Cancel</button></div>`;
   el('dno').onclick=()=>finish(null);
   el('dform').onsubmit=e=>{e.preventDefault();finish(input?el('dval').value.trim():true)};
@@ -327,12 +328,20 @@ const TOUR=TOURS.leak=[['owner',()=>'#/new','Water is dripping through your ceil
  ['owner',t=>'#/request/'+t,'Back to Maya. She sees who fixed it, when, and what it cost. Every owner sees the cost too, but never who reported it.']];
 const tour=()=>{try{return JSON.parse(localStorage.getItem('tour'))}catch{return null}},setTour=t=>{t?localStorage.setItem('tour',JSON.stringify(t)):localStorage.removeItem('tour');demoBar()};
 const playing=()=>bidToken()?'contractor':CAST.find(c=>me?.user.email===`${c[0]}@example.com`)?.[0];
+// Nobody should ever think a demo is real. Every page has the strip and every form has the note, and neither can be closed.
+const DEMO_NOTE='Demo only. This goes to no one, and nobody will come.';
+function markDemo(){
+  if(!cfg.demo)return;
+  if(!el('strip')){const s=document.createElement('div');s.id='strip';s.className='demostrip';s.setAttribute('role','note');s.innerHTML='<b>DEMO</b> A made-up community. Nothing you send reaches anyone, so please don\'t use real names, addresses or photos. In a real emergency, call 911.';document.body.prepend(s)}
+  document.querySelectorAll('#app main form[data-submit]:not([data-marked])').forEach(f=>{f.dataset.marked=1;const p=document.createElement('p');p.className='demonote';p.textContent=f.dataset.submit==='dev'?'Demo only. Make up an email address.':DEMO_NOTE;f.append(p)});
+  if(!document.title.startsWith('DEMO'))document.title='DEMO: '+document.title}
 function demoBar(){
+  markDemo();
   let bar=el('demo');const on=cfg.demo&&cfg.devLogin&&(me||bidToken());document.body.classList.toggle('demo',!!on);
   if(!on)return bar?.remove();
   if(!bar){bar=document.createElement('div');bar.id='demo';bar.setAttribute('role','region');bar.setAttribute('aria-label','Demo');el('app').before(bar)}
   const t=tour(),steps=TOURS[t?.id]??TOUR,s=t&&steps[t.n],who=playing(),last=t?.n===steps.length-1,html=`${s?`<div class="step"><p><small>Step ${t.n+1} of ${steps.length}. You are ${s[0]==='contractor'?'the contractor':CAST.find(c=>c[0]===s[0])[1]}</small>${esc(s[2])}</p><div class="row"><button data-do="tourEnd">Stop</button><button class="go" data-do="tourNext">${last?'Finish':'Next'}</button></div></div>`:''}
-   <div class="who-am"><b>Demo</b>${CAST.map(([k,n,r])=>`<button data-do="tryAs" data-as="${k}" aria-pressed="${k===who}">${n===r?n:`${n}, ${r.toLowerCase()}`}</button>`).join('')}${s?'':'<button class="go" data-do="tourStart">Take the tour</button>'}</div>`;
+   <div class="who-am"><b class="tagged">DEMO</b>${CAST.map(([k,n,r])=>`<button data-do="tryAs" data-as="${k}" aria-pressed="${k===who}">${n===r?n:`${n}, ${r.toLowerCase()}`}</button>`).join('')}${s?'':'<button class="go" data-do="tourStart">Take the tour</button>'}</div>`;
   if(bar.innerHTML!==html)bar.innerHTML=html}
 // Becomes one of the four, and opens a page. The contractor has no account, only a link.
 async function become(who,to='#/home'){
@@ -1556,11 +1565,11 @@ async function boot(){
 }
 async function loginView(){
   const signIn=cfg.devLogin?`<form data-submit="dev"><label class="f">Email<input name="email" type="email" required autocomplete="email"></label><label class="f">Name<input name="fullname" autocomplete="name"></label><div><button class="main">Sign in</button></div></form>`:'';
-  localStorage.removeItem('tour');demoBar();document.title='Fixlog';
-  if(cfg.demo&&cfg.devLogin){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main class="start"><div class="part"><h1>Your dues should fix things.</h1><p class="lead">Fixlog runs a community without a management company. Report a problem, get prices from contractors, approve one, and see what every repair cost.</p></div>
-   <div class="row"><button class="main" data-do="tourStart">Follow one leak, start to finish</button><button data-do="tourStart" data-tour="many">One problem, many neighbors</button></div><p class="soft">Two short stories. You play every part.</p><div></div>
+  localStorage.removeItem('tour');document.title='Fixlog';demoBar();
+  if(cfg.demo&&cfg.devLogin){el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main class="start"><div class="part"><p><span class="tag">Demo</span></p><h1>Your dues should fix things.</h1><p class="lead">Fixlog runs a community without a management company. Report a problem, get prices from contractors, approve one, and see what every repair cost.</p></div>
+   <div class="row"><button class="main" data-do="tourStart">Follow one leak, start to finish</button><button data-do="tourStart" data-tour="many">One problem, many neighbors</button></div><p class="soft">Two short stories. You play every part, and nothing you do is real.</p><div></div>
    <div class="part"><h2>Or look around as</h2><div class="cast">${CAST.map(([k,n,r,d])=>`<button data-do="tryAs" data-as="${k}"><i>${n[0]}</i><b>${n===r?n:`${n}, ${r.toLowerCase()}`}</b><span>${d}</span></button>`).join('')}</div></div>
-   <details class="card"><summary>Sign in as someone else</summary>${signIn}<p class="soft">Everyone here is made up, and everything starts over when Fixlog restarts.</p></details></main>`;return}
+   <details class="card"><summary>Sign in as someone else</summary>${signIn}<p class="soft">Everyone here is made up, and everything starts over when Fixlog restarts.</p></details></main>`;return markDemo()}
   el('app').innerHTML=`<header><div class="bar"><span class="logo">Fixlog</span></div></header><main><div class="card read"><h1>Sign in</h1><p>Report problems, reach your board and vote, all in one place.</p><div id="g"></div>
    ${cfg.devLogin?`${signIn}<p class="soft">Test sign-in, used because Google is not set up. It has no password, so Fixlog only answers on this computer. Do not share it online until Google sign-in is on.</p>`:''}</div></main>`;
   if(cfg.googleClientId){const t=setInterval(()=>{if(!window.google||!el('g'))return;clearInterval(t);
