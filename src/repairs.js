@@ -231,5 +231,5 @@ export function registerRepairs(app, { pool, me, access, audit, log, alert, setS
   }));
 
   const bids = registerBids(app, { pool, audit, log, alert, sendStored, mail, repairs: { oneAtATime, load, ticketById, onTicket, activeJob, contractorNamed, addQuote, bookVisit, setStatus, cents } });
-  return { repairFor, activeJob, demoBid: bids.demoBid };
+  return { repairFor, activeJob, oneAtATime, demoBid: bids.demoBid };
 }

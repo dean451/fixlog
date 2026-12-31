@@ -1,6 +1,6 @@
 # What to build next
 
-Each idea starts from something that happens in a real community and that Fixlog can't do yet. They are in the order we suggest building them. Number 1, sign-in for renters, is done. Size is effort: S, M or L.
+Each idea starts from something that happens in a real community and that Fixlog can't do yet. They are in the order we suggest building them. Number 1, sign-in for renters, and number 6, one problem with many reports, are done. Size is effort: S, M or L.
 
 | # | Idea | Who it helps | Size | Needs first |
 | --- | --- | --- | --- | --- |
@@ -8,15 +8,15 @@ Each idea starts from something that happens in a real community and that Fixlog
 | 3 | Emails for meetings | Everyone | M | Going online |
 | 4 | Going online | Everyone | M | A choice of host |
 | 5 | Who pays: the community or the owner | Owners, board | S | |
-| 6 | One problem, many reports | Board, residents | S | |
 | 7 | Upkeep calendar | Board | M | |
 | 8 | Bills and the budget | Treasurer, owners | L | |
 | 9 | Late dues, step by step | Treasurer, owners | M | An attorney |
 | 10 | Changes to a home | Owners, board | M | |
 | 11 | Phone line with an on-call board member | Residents | M | Going online |
 | 12 | Handing over to a new board | Board | S | |
+| 13 | A marketplace for contractors | Contractors, boards | L | Going online |
 
-Ideas 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real neighbors until 4 is done, so that choice should be made early.
+Ideas 2 and 5 can be built and tried in the demo now. Nothing reaches real neighbors until 4 is done, so that choice should be made early.
 
 ## 2. Run the whole meeting from one screen
 **Today:** sign-in, quorum, proxies and votes work, but a meeting can't be edited or cancelled, nothing can be added to the agenda, and there are no minutes.
@@ -41,6 +41,7 @@ Ideas 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real ne
 2. Automatic deploys from main, a database that is backed up every day, and a restore that has been practiced.
 3. Real sign-in, https, and email.
 4. A trial with the board only, then a few owners, then everyone.
+5. A public demo where every visitor gets a copy of their own. Today everyone who opens one demo shares it, so a stranger would see what the last visitor typed.
 
 ## 5. Who pays: the community or the owner
 **Today:** a request says nothing about whose job it is, which is one of the most common arguments in a condo.
@@ -49,13 +50,6 @@ Ideas 2, 5 and 6 can be built and tried in the demo now. Nothing reaches real ne
 3. The board confirms it on the request. If it is the owner's, the request closes with the reason and nobody waits for weeks.
 
 **For an attorney:** the chart is a summary. The declaration decides.
-
-## 6. One problem, many reports
-**Today:** a broken gate brings twenty requests, and each has to be answered.
-1. While someone types, show open problems in shared areas that look the same, in the board's wording.
-2. "I have this too" follows that problem instead of filing another.
-3. The board can join requests that are the same. One reply, visit or finish reaches everyone.
-4. The count of people affected helps the board choose what to fix first.
 
 ## 7. Upkeep calendar
 **Today:** Fixlog starts when something breaks.
@@ -99,3 +93,15 @@ Fixlog would record payments, not send them, until bank payments have been prove
 1. A list of passwords' owners, keys, vendors, contracts and renewal dates. Never the passwords.
 2. A checklist for adding and removing a board member.
 3. A search across past decisions, repairs and minutes.
+
+## 13. A marketplace for contractors
+**Today:** a board asks contractors it already knows, each through a private link.
+1. One page for each contractor: every job they were asked about, won and finished, at every community that uses Fixlog.
+2. A board can open a job to contractors it doesn't know, by trade and area. They see the board's words and photos, never a resident's name or unit.
+3. A record that can't be bought: jobs finished, on time, and final cost against the price, all from real work in Fixlog. License and insurance dates sit next to it.
+4. The contractor answers, and the board still compares, approves and pays the way it does now.
+5. No fee to bid and no paid placement, so the best price and record win.
+
+It only works with enough boards and contractors in one area, so start with one city and a few trades.
+
+**For an attorney:** checking licenses and insurance, what Fixlog may say about a contractor's record, and staying out of the contract between the board and the contractor.
